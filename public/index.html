@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scrapstorm Squadron</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell" id="gameShell">
+      <canvas
+        id="gameCanvas"
+        width="480"
+        height="720"
+        aria-label="Scrapstorm Squadron game field"
+      ></canvas>
+
+      <section class="hud" aria-live="polite">
+        <div class="hud-block hud-score">
+          <span class="hud-label">SCORE</span>
+          <span id="scoreValue">000000</span>
+        </div>
+        <div class="hud-block hud-meter">
+          <span class="hud-label">HULL</span>
+          <span class="meter"><span id="hullBar"></span></span>
+        </div>
+        <div class="hud-block hud-meter">
+          <span class="hud-label">SHIELD</span>
+          <span class="meter shield"><span id="shieldBar"></span></span>
+        </div>
+        <div class="hud-block hud-stage">
+          <span class="hud-label">ZONE</span>
+          <span id="zoneValue">01</span>
+        </div>
+      </section>
+
+      <div class="badges" id="badges"></div>
+
+      <div class="top-actions">
+        <button id="muteButton" class="icon-button" type="button" title="Sound">SND</button>
+        <button id="pauseButton" class="icon-button" type="button" title="Pause">II</button>
+        <button id="bombButton" class="icon-button bomb-button" type="button" title="Bomb">
+          B
+        </button>
+      </div>
+
+      <div class="touch-reticle" id="touchReticle" aria-hidden="true"></div>
+
+      <section class="modal active" id="startModal" aria-label="Start">
+        <div class="modal-panel">
+          <p class="eyebrow">INSERT CREDIT</p>
+          <h1>Scrapstorm Squadron</h1>
+          <p class="callout">Rust, rockets, oil fire, and unfair odds.</p>
+          <button id="startButton" class="primary-button" type="button">LAUNCH</button>
+        </div>
+      </section>
+
+      <section class="modal" id="gameOverModal" aria-label="Game over">
+        <div class="modal-panel">
+          <p class="eyebrow">SORTIE LOST</p>
+          <h2>Wreckage Recovered</h2>
+          <p class="final-score" id="finalScore">000000</p>
+          <button id="restartButton" class="primary-button" type="button">REARM</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>

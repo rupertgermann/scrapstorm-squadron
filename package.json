@@ -1,0 +1,15 @@
+{
+  "name": "scrapstorm-squadron",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A gritty retro arcade up-scrolling fighter jet browser game.",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/game.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
