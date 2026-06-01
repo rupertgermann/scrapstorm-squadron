@@ -6,9 +6,11 @@ The game is built around a gritty retro military arcade style: a generated battl
 
 ## Screenshots
 
-![Scrapstorm Squadron gameplay](screens/screen1.png)
+<p>
+  <img src="screens/screen2.png" alt="Scrapstorm Squadron boss encounter" width="49%" />
+    <img src="screens/screen1.png" alt="Scrapstorm Squadron gameplay" width="49%" />
 
-![Scrapstorm Squadron boss encounter](screens/screen2.png)
+</p>
 
 ## Run Locally
 
