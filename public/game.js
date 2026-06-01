@@ -39,6 +39,46 @@ const pointer = {
   shellY: 0
 };
 
+function loadGameImage(src) {
+  const image = typeof Image === "undefined" ? null : new Image();
+  const asset = { image, loaded: false, src };
+  if (image) {
+    image.onload = () => {
+      asset.loaded = true;
+    };
+    image.src = src;
+  }
+  return asset;
+}
+
+const generatedGraphics = {
+  atlas: loadGameImage("assets/generated-sprite-atlas-alpha.png?v=1"),
+  battlefield: loadGameImage("assets/generated-battlefield.png?v=1")
+};
+
+const atlasFrames = {
+  player: { x: 28, y: 28, w: 238, h: 335 },
+  drone: { x: 306, y: 164, w: 124, h: 142 },
+  scout: { x: 462, y: 56, w: 210, h: 292 },
+  heavy: { x: 680, y: 28, w: 302, h: 348 },
+  ace: { x: 1010, y: 70, w: 210, h: 292 },
+  tank: { x: 66, y: 397, w: 168, h: 240 },
+  crate: { x: 318, y: 454, w: 128, h: 126 },
+  shieldOrb: { x: 530, y: 458, w: 166, h: 158 },
+  rocketPickup: { x: 760, y: 424, w: 88, h: 188 },
+  repair: { x: 916, y: 466, w: 132, h: 118 },
+  bombPickup: { x: 1090, y: 450, w: 98, h: 154 },
+  bossDreadnought: { x: 34, y: 668, w: 370, h: 292 },
+  bossGunship: { x: 446, y: 692, w: 360, h: 274 },
+  bossCarrier: { x: 846, y: 656, w: 386, h: 316 },
+  explosion: { x: 54, y: 1000, w: 220, h: 220 },
+  smoke: { x: 320, y: 1010, w: 188, h: 156 },
+  muzzle: { x: 586, y: 1038, w: 104, h: 104 },
+  playerBullet: { x: 798, y: 1038, w: 48, h: 114 },
+  enemyBullet: { x: 942, y: 1040, w: 54, h: 112 },
+  rocket: { x: 1108, y: 1000, w: 92, h: 222 }
+};
+
 const sprites = {
   player: [
     "......a......",
@@ -1258,6 +1298,10 @@ function updateHud() {
   canvas.dataset.zone = String(game.zone);
   canvas.dataset.shield = String(Math.round(player.shield));
   canvas.dataset.boss = enemies.find(enemy => enemy.type === "boss" && !enemy.dead)?.bossKind || "";
+  canvas.dataset.graphics = [
+    generatedGraphics.atlas.loaded ? "atlas" : "",
+    generatedGraphics.battlefield.loaded ? "battlefield" : ""
+  ].filter(Boolean).join(",");
   bombButton.textContent = player.bombStock > 0 ? `B${player.bombStock}` : "B";
   bombButton.disabled = player.bombStock <= 0 || game.state !== "playing";
 
@@ -1291,7 +1335,58 @@ function draw() {
   drawOverlay();
 }
 
+function drawAtlasFrame(name, cx, cy, width, height, options = {}) {
+  const frame = atlasFrames[name];
+  const atlas = generatedGraphics.atlas;
+  if (!frame || !atlas.loaded) return false;
+
+  ctx.save();
+  ctx.translate(Math.round(cx), Math.round(cy));
+  if (options.rotate) ctx.rotate(options.rotate);
+  if (options.alpha !== undefined) ctx.globalAlpha = options.alpha;
+  ctx.drawImage(
+    atlas.image,
+    frame.x,
+    frame.y,
+    frame.w,
+    frame.h,
+    -width / 2,
+    -height / 2,
+    width,
+    height
+  );
+  ctx.restore();
+  return true;
+}
+
+function drawAtlasFrameAt(name, x, y, width, height, options = {}) {
+  const frame = atlasFrames[name];
+  const atlas = generatedGraphics.atlas;
+  if (!frame || !atlas.loaded) return false;
+
+  ctx.save();
+  if (options.alpha !== undefined) ctx.globalAlpha = options.alpha;
+  ctx.drawImage(atlas.image, frame.x, frame.y, frame.w, frame.h, x, y, width, height);
+  ctx.restore();
+  return true;
+}
+
 function drawBackground() {
+  const battlefield = generatedGraphics.battlefield;
+  if (battlefield.loaded) {
+    const tileHeight = WIDTH * battlefield.image.height / battlefield.image.width;
+    const offset = game.scroll % tileHeight;
+    for (let y = -tileHeight + offset; y < HEIGHT + tileHeight; y += tileHeight) {
+      ctx.drawImage(battlefield.image, 0, y, WIDTH, tileHeight);
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = "#070807";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.restore();
+    return;
+  }
+
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
   sky.addColorStop(0, "#202832");
   sky.addColorStop(0.32, "#303627");
@@ -1397,33 +1492,39 @@ function drawPlayer() {
   const flicker = player.invulnerable > 0 && Math.floor(game.time * 18) % 2 === 0;
   if (flicker) return;
   ctx.save();
-  ctx.globalAlpha = 0.24;
+  ctx.globalAlpha = 0.3;
   ctx.fillStyle = "#030303";
-  ctx.fillRect(Math.round(player.x - 23), Math.round(player.y + 26), 46, 9);
-  ctx.globalAlpha = 1;
+  ctx.fillRect(Math.round(player.x - 33), Math.round(player.y + 28), 66, 12);
+  ctx.restore();
+
+  const tilt = clamp(
+    pointer.active
+      ? (pointer.x - player.x) / 120
+      : ((keys.has("ArrowRight") || keys.has("KeyD")) - (keys.has("ArrowLeft") || keys.has("KeyA"))) * 0.16,
+    -0.22,
+    0.22
+  );
+
+  if (!drawAtlasFrame("player", player.x, player.y - 2, 78, 108, { rotate: tilt })) {
+    ctx.save();
+    ctx.translate(Math.round(player.x), Math.round(player.y));
+    ctx.rotate(tilt);
+    drawSprite("player", palettes.player, -26, -30, 4);
+    ctx.restore();
+  }
+
+  ctx.save();
   ctx.translate(Math.round(player.x), Math.round(player.y));
-  const tilt = clamp((pointer.active ? (pointer.x - player.x) / 120 : ((keys.has("ArrowRight") || keys.has("KeyD")) - (keys.has("ArrowLeft") || keys.has("KeyA"))) * 0.16), -0.22, 0.22);
-  ctx.rotate(tilt);
-  ctx.fillStyle = "#14171b";
-  ctx.fillRect(-30, 3, 60, 13);
-  drawSprite("player", palettes.player, -26, -30, 4);
-  ctx.fillStyle = "#fff0a4";
-  ctx.fillRect(-4, -25, 8, 10);
-  ctx.fillStyle = "#ff743f";
-  ctx.fillRect(-13, 21, 7, 12 + Math.sin(game.time * 38) * 4);
-  ctx.fillRect(6, 21, 7, 12 + Math.cos(game.time * 34) * 4);
   if (player.shield > 0) {
-    ctx.globalAlpha = 0.18 + player.shield / player.maxShield * 0.22 + Math.sin(game.time * 10) * 0.05;
-    ctx.strokeStyle = "#6ee9ff";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, -3, 30, 0, TAU);
-    ctx.stroke();
+    const shieldAlpha = 0.16 + player.shield / player.maxShield * 0.28 + Math.sin(game.time * 10) * 0.04;
+    drawAtlasFrame("shieldOrb", 0, -2, 78, 74, { alpha: shieldAlpha });
   }
   if (player.wingmen > 0) {
     for (let i = 0; i < player.wingmen; i += 1) {
       const offset = i === 0 ? -42 : 42;
-      drawSprite("drone", palettes.player, offset - 10, -6 + Math.sin(game.time * 6 + i) * 4, 4);
+      if (!drawAtlasFrame("drone", offset, -2 + Math.sin(game.time * 6 + i) * 4, 42, 48)) {
+        drawSprite("drone", palettes.player, offset - 10, -6 + Math.sin(game.time * 6 + i) * 4, 4);
+      }
     }
   }
   ctx.restore();
@@ -1446,11 +1547,20 @@ function drawEnemies() {
       drawBoss(enemy);
     } else {
       ctx.rotate(enemy.tilt + Math.sin(enemy.t * 2) * 0.03);
-      const scale = enemy.type === "heavy" ? 5 : enemy.type === "tank" ? 5 : 4;
-      const sprite = sprites[enemy.sprite];
-      const w = sprite[0].length * scale;
-      const h = sprite.length * scale;
-      drawSprite(enemy.sprite, palettes[enemy.palette], -w / 2, -h / 2, scale);
+      const sizes = {
+        scout: [48, 66],
+        heavy: [78, 90],
+        ace: [52, 72],
+        tank: [58, 74]
+      };
+      const [assetWidth, assetHeight] = sizes[enemy.type] || [48, 64];
+      if (!drawAtlasFrame(enemy.type, 0, 0, assetWidth, assetHeight)) {
+        const scale = enemy.type === "heavy" ? 5 : enemy.type === "tank" ? 5 : 4;
+        const sprite = sprites[enemy.sprite];
+        const w = sprite[0].length * scale;
+        const h = sprite.length * scale;
+        drawSprite(enemy.sprite, palettes[enemy.palette], -w / 2, -h / 2, scale);
+      }
     }
 
     if (enemy.flash > 0) {
@@ -1471,6 +1581,18 @@ function drawEnemies() {
 }
 
 function drawBoss(enemy) {
+  const frame = {
+    gunship: "bossGunship",
+    carrier: "bossCarrier",
+    dreadnought: "bossDreadnought"
+  }[enemy.bossKind] || "bossDreadnought";
+  const size = {
+    gunship: [172, 130],
+    carrier: [186, 152],
+    dreadnought: [174, 138]
+  }[enemy.bossKind] || [174, 138];
+  if (drawAtlasFrame(frame, 0, 0, size[0], size[1])) return;
+
   const heat = 8 + Math.sin(game.time * 24) * 4;
   if (enemy.bossKind === "gunship") {
     ctx.fillStyle = "#111317";
@@ -1548,28 +1670,34 @@ function drawBullets() {
     ctx.translate(Math.round(bullet.x), Math.round(bullet.y));
     ctx.fillStyle = bullet.color;
     if (bullet.type === "laser") {
-      ctx.fillRect(-2, -18, 4, 26);
-      ctx.fillStyle = "#efffff";
-      ctx.fillRect(-1, -18, 2, 20);
+      if (!drawAtlasFrame("playerBullet", 0, -4, 18, 42)) {
+        ctx.fillRect(-2, -18, 4, 26);
+        ctx.fillStyle = "#efffff";
+        ctx.fillRect(-1, -18, 2, 20);
+      }
     } else if (bullet.type === "rocket") {
       ctx.rotate(Math.atan2(bullet.vy, bullet.vx) + Math.PI / 2);
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = "#ffb45e";
-      ctx.fillRect(-2, 8, 4, 18);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#1a1714";
-      ctx.fillRect(-4, -10, 8, 16);
-      ctx.fillStyle = bullet.color;
-      ctx.fillRect(-3, -13, 6, 8);
-      ctx.fillStyle = "#ffd66b";
-      ctx.fillRect(-2, 6, 4, 7);
+      if (!drawAtlasFrame("rocket", 0, 0, 20, 48)) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = "#ffb45e";
+        ctx.fillRect(-2, 8, 4, 18);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#1a1714";
+        ctx.fillRect(-4, -10, 8, 16);
+        ctx.fillStyle = bullet.color;
+        ctx.fillRect(-3, -13, 6, 8);
+        ctx.fillStyle = "#ffd66b";
+        ctx.fillRect(-2, 6, 4, 7);
+      }
     } else {
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(-1, 4, 2, 22);
-      ctx.globalAlpha = 1;
-      ctx.fillRect(-2, -10, 4, 16);
-      ctx.fillStyle = "#fff2a6";
-      ctx.fillRect(-1, -12, 2, 7);
+      if (!drawAtlasFrame("playerBullet", 0, -2, 12, 28)) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(-1, 4, 2, 22);
+        ctx.globalAlpha = 1;
+        ctx.fillRect(-2, -10, 4, 16);
+        ctx.fillStyle = "#fff2a6";
+        ctx.fillRect(-1, -12, 2, 7);
+      }
     }
     ctx.restore();
   }
@@ -1577,16 +1705,18 @@ function drawBullets() {
   for (const bullet of enemyBullets) {
     ctx.save();
     ctx.translate(Math.round(bullet.x), Math.round(bullet.y));
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = bullet.color;
-    ctx.fillRect(-2, -2, 4, 18);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#0c0908";
-    ctx.fillRect(-5, -5, 10, 10);
-    ctx.fillStyle = bullet.color;
-    ctx.fillRect(-3, -3, 6, 6);
-    ctx.fillStyle = "#ffe2a0";
-    ctx.fillRect(-1, -1, 2, 2);
+    if (!drawAtlasFrame("enemyBullet", 0, 0, 13, 27)) {
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = bullet.color;
+      ctx.fillRect(-2, -2, 4, 18);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#0c0908";
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = bullet.color;
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.fillStyle = "#ffe2a0";
+      ctx.fillRect(-1, -1, 2, 2);
+    }
     ctx.restore();
   }
 }
@@ -1595,18 +1725,39 @@ function drawPickups() {
   for (const pickup of pickups) {
     const power = POWERUPS[pickup.kind];
     const pulse = 1 + Math.sin(pickup.t * 8) * 0.08;
+    const frame = {
+      spread: "crate",
+      laser: "playerBullet",
+      rockets: "rocketPickup",
+      shield: "shieldOrb",
+      wingmen: "drone",
+      bomb: "bombPickup",
+      repair: "repair",
+      magnet: "shieldOrb",
+      score: "crate"
+    }[pickup.kind] || "crate";
+    const size = {
+      playerBullet: [18, 42],
+      rocketPickup: [26, 52],
+      shieldOrb: [42, 40],
+      drone: [32, 36],
+      bombPickup: [30, 44],
+      repair: [38, 34],
+      crate: [36, 36]
+    }[frame] || [36, 36];
+
     ctx.save();
     ctx.translate(Math.round(pickup.x), Math.round(pickup.y));
     ctx.scale(pulse, pulse);
     ctx.globalAlpha = pickup.life < 2 ? 0.45 + Math.sin(game.time * 20) * 0.35 : 1;
     ctx.fillStyle = "rgba(255, 236, 160, 0.16)";
     ctx.fillRect(-22, -22, 44, 44);
-    drawSprite("power", palettes[power.palette], -18, -18, 6);
-    ctx.fillStyle = power.color;
-    ctx.font = "12px Impact, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(power.code.slice(0, 2), 0, 1);
+    if (!drawAtlasFrame(frame, 0, 0, size[0], size[1])) {
+      drawSprite("power", palettes[power.palette], -18, -18, 6);
+    }
+    ctx.strokeStyle = power.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-22, -22, 44, 44);
     ctx.restore();
   }
 }
@@ -1617,12 +1768,14 @@ function drawWrecks() {
     ctx.translate(item.x, item.y);
     ctx.rotate(item.spin);
     ctx.globalAlpha = clamp(item.life, 0, 1);
-    ctx.fillStyle = "#111111";
-    ctx.fillRect(-10, -8, 20, 16);
-    ctx.fillStyle = item.color;
-    ctx.fillRect(-8, -6, 16, 10);
-    ctx.fillStyle = "#f08a3f";
-    ctx.fillRect(-3, 6, 6, 8);
+    if (!drawAtlasFrame("smoke", 0, 0, 34, 28)) {
+      ctx.fillStyle = "#111111";
+      ctx.fillRect(-10, -8, 20, 16);
+      ctx.fillStyle = item.color;
+      ctx.fillRect(-8, -6, 16, 10);
+      ctx.fillStyle = "#f08a3f";
+      ctx.fillRect(-3, 6, 6, 8);
+    }
     ctx.restore();
   }
 }
@@ -1631,8 +1784,10 @@ function drawEffects() {
   for (const item of particles) {
     const alpha = clamp(item.life / item.maxLife, 0, 1);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = item.color;
-    ctx.fillRect(Math.round(item.x), Math.round(item.y), item.size, item.size);
+    if (!drawAtlasFrameAt("muzzle", Math.round(item.x), Math.round(item.y), item.size * 3, item.size * 3, { alpha: alpha * 0.75 })) {
+      ctx.fillStyle = item.color;
+      ctx.fillRect(Math.round(item.x), Math.round(item.y), item.size, item.size);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -1641,10 +1796,12 @@ function drawEffects() {
     const radius = (1 - alpha) * 46 + 8;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = item.color;
-    ctx.fillRect(item.x - radius, item.y - radius * 0.45, radius * 2, radius * 0.9);
-    ctx.fillStyle = "#fff0a6";
-    ctx.fillRect(item.x - radius * 0.38, item.y - radius * 0.32, radius * 0.76, radius * 0.64);
+    if (!drawAtlasFrame("explosion", item.x, item.y, radius * 2.2, radius * 2.2)) {
+      ctx.fillStyle = item.color;
+      ctx.fillRect(item.x - radius, item.y - radius * 0.45, radius * 2, radius * 0.9);
+      ctx.fillStyle = "#fff0a6";
+      ctx.fillRect(item.x - radius * 0.38, item.y - radius * 0.32, radius * 0.76, radius * 0.64);
+    }
     ctx.restore();
   }
 
