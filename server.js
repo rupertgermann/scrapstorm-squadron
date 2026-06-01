@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 const publicDir = path.join(__dirname, "public");
-const port = Number(process.env.PORT || 3000);
+const port = Number(process.env.PORT || 3500);
 const host = process.env.HOST || "127.0.0.1";
 
 const mimeTypes = {
