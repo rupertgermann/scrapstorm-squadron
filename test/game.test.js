@@ -8,15 +8,18 @@ const vm = require("node:vm");
 const source = readFileSync(require.resolve("../public/game.js"), "utf8");
 
 // Each flight gets its own game script and clock. Skip painting the canvas.
-function launch(level) {
+function launch(level, touch = false) {
   const browser = {
-    window: { addEventListener(name, handler) { this[name] = handler; } },
+    window: {
+      matchMedia: () => ({ matches: touch }),
+      addEventListener(name, handler) { this[name] = handler; }
+    },
     document: {
       currentScript: { src: "game.js" },
       querySelector: () => level && { value: level },
       querySelectorAll: () => [],
       getElementById: () => ({
-        width: 480, height: 720, dataset: {}, style: {},
+        width: 540, height: 720, dataset: {}, style: { setProperty() {} },
         classList: { add() {}, remove() {}, toggle() {} },
         getContext: () => ({ scale() {} }),
         addEventListener() {}, focus() {}
@@ -57,20 +60,23 @@ test("Enter preserves a paused flight", () => {
   assert.equal(game.state, "paused");
 });
 
-test("aces enter the battlefield from both sides", () => {
-  const { spawnEnemy, updateEnemies } = launch();
-  const left = spawnEnemy("ace", -30, -50, { vx: 92 });
-  const right = spawnEnemy("ace", 510, -50, { vx: -92 });
-  for (let i = 0; i < 60; i++) updateEnemies(1 / 60);
-  assert.ok(left.x > 0 && left.x < 240);
-  assert.ok(right.x > 240 && right.x < 480);
+test("the jet starts centered and aces enter from both sides on desktop and touch", () => {
+  for (const [touch, width] of [[false, 540], [true, 480]]) {
+    const { player, spawnEnemy, updateEnemies } = launch("normal", touch);
+    assert.equal(player.x, width / 2);
+    const left = spawnEnemy("ace", -30, -50, { vx: 92 });
+    const right = spawnEnemy("ace", width + 30, -50, { vx: -92 });
+    for (let i = 0; i < 60; i++) updateEnemies(1 / 60);
+    assert.ok(left.x > 0 && left.x < width / 2);
+    assert.ok(right.x > width / 2 && right.x < width);
+  }
 });
 
 test("a piercing laser hits each target exactly once at different display rates", () => {
   for (const hz of [30, 60, 120, 144]) {
     const flight = launch();
-    const heavy = flight.spawnEnemy("heavy", 240, 330, { hp: 100 });
-    const boss = flight.spawnEnemy("boss", 240, 92, { hp: 800, radius: 64 });
+    const heavy = flight.spawnEnemy("heavy", flight.player.x, 330, { hp: 100 });
+    const boss = flight.spawnEnemy("boss", flight.player.x, 92, { hp: 800, radius: 64 });
     flight.updateEnemies = () => {}; // Hold both targets still.
     flight.player.laserTimer = 1;
     flight.firePlayer(0);
