@@ -252,6 +252,8 @@ button {
   display: none;
   place-items: center;
   padding: 22px;
+  overflow: auto;
+  touch-action: pan-y;
   z-index: 5;
   background:
     linear-gradient(rgba(7, 8, 9, 0.2), rgba(7, 8, 9, 0.8)),
@@ -264,6 +266,7 @@ button {
 
 .modal-panel {
   width: min(100%, 390px);
+  min-width: 0;
   padding: 22px;
   border: 3px solid #060606;
   background:
@@ -293,8 +296,11 @@ h2 {
     5px 5px 0 #742e22;
 }
 
-h1 {
-  font-size: clamp(2.55rem, 12vw, 4.9rem);
+h1 svg {
+  display: block;
+  width: 100%;
+  fill: currentColor;
+  font-size: 60px;
 }
 
 h2 {
@@ -318,6 +324,42 @@ h2 {
   background: #a63824;
   color: #fff7d1;
   font-size: 1.18rem;
+}
+
+.modal-panel a {
+  color: #f4d69b;
+  font: bold 0.85rem Arial, Helvetica, sans-serif;
+  text-underline-offset: 3px;
+  text-decoration-color: #9c743d;
+}
+
+.modal-panel a:hover,
+.modal-panel a:focus-visible {
+  color: #fff3c8;
+  text-decoration-color: currentColor;
+}
+
+#downloadGame:not([hidden]) {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  margin: 8px auto 0;
+  padding: 8px;
+}
+
+.support {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 16px;
+  border-top: 1px solid #625234;
+  padding-top: 8px;
+}
+
+.support a {
+  padding: 8px 0;
 }
 
 .final-score {
@@ -350,5 +392,25 @@ h2 {
   .icon-button {
     width: 40px;
     height: 30px;
+  }
+
+  .modal {
+    padding: 12px;
+  }
+
+  .modal-panel {
+    padding: 16px;
+  }
+}
+
+@media (max-height: 440px) {
+  .eyebrow,
+  .callout {
+    display: none;
+  }
+
+  h1 svg {
+    max-height: 28vh;
+    margin-bottom: 12px;
   }
 }

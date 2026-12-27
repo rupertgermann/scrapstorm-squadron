@@ -1,161 +1,90 @@
 # Scrapstorm Squadron
 
-Scrapstorm Squadron is a self-contained 2D up-scrolling fighter jet arcade game for the browser. It runs with a tiny zero-dependency Node webserver, uses generated bitmap game art, and can be deployed as a static Vercel project.
+Fly a fighter jet through waves of scouts, bombers and tanks in this vertical arcade shooter. Your guns fire automatically. Steer between volleys, pick up wingmen and save a bomb for the next boss.
 
-The game is built around a gritty retro military arcade style: a generated battlefield backdrop, generated sprite atlas graphics, chunky explosions, escalating enemy waves, powerups, wingmen, shields, bombs, and rotating boss aircraft.
+**[Play Scrapstorm Squadron on GitHub Pages](https://rupertgermann.github.io/scrapstorm-squadron/)** · [Play offline](#play-offline) · [Controls](#controls) · [Build](#build) · [Support](#support)
 
-## Screenshots
+[![Scrapstorm Squadron. A blue fighter jet banks over a burning scrapyard.](public/social.jpg)](https://rupertgermann.github.io/scrapstorm-squadron/)
 
-<p>
-  <img src="screens/screen2.png" alt="Scrapstorm Squadron boss encounter" width="49%" />
-    <img src="screens/screen1.png" alt="Scrapstorm Squadron gameplay" width="49%" />
+## Play offline
 
-</p>
+[Download the latest release](https://github.com/rupertgermann/scrapstorm-squadron/releases/latest/download/scrapstorm-squadron.html) or choose **Download HTML** on the GitHub Pages title screen. Open `scrapstorm-squadron.html` in your browser to play offline. The file includes the game, graphics and sound. You can move it to another computer without copying any folders.
 
-## Run Locally
-
-```sh
-npm run dev
-```
-
-Then open `http://127.0.0.1:3500`.
-
-The local server reads these environment variables:
-
-- `PORT`: HTTP port, default `3500`
-- `HOST`: bind host, default `127.0.0.1`
-
-Example:
-
-```sh
-PORT=3000 HOST=127.0.0.1 npm run dev
-```
-
-## Scripts
-
-```sh
-npm run dev
-npm start
-npm run check
-```
-
-- `npm run dev`: start the local Node static server
-- `npm start`: start the same server for a generic Node host
-- `npm run check`: syntax-check `server.js` and `public/game.js`
-
-## Game Features
-
-- Up-scrolling top-down fighter jet combat
-- Keyboard, mouse, and touch steering
-- Automatic primary fire
-- Bombs for screen-clearing pressure relief
-- Regenerating shield and hull health
-- Pickups for spread fire, lasers, rockets, shields, wingmen, bombs, repairs, magnet, and score boost
-- Enemy scouts, heavy bombers, ace fighters, ground tanks, and boss aircraft
-- Boss archetypes: dreadnought, gunship, and carrier
-- Score combo multiplier that decays over time
-- Status badges for active weapon level, timed powerups, rocket and wingman counts, and multipliers
-- Generated battlefield background and generated sprite atlas graphics
-- Layered Web Audio sound effects and arcade pulse music with a sound toggle
-- Automatic pause when the window loses focus
+To make your own copy from this repository, follow the [build instructions](#build).
 
 ## Controls
 
-- Move: arrow keys or WASD
-- Bomb: space, B, X, or the bomb button
-- Pause: P, Escape, or the pause button
-- Launch or restart: Enter, the LAUNCH button, or the REARM button
-- Sound: the SND/OFF button toggles audio
-- Touch or mouse drag: steer the jet
+| Action | Keyboard | Mouse or touch |
+| --- | --- | --- |
+| Start or try again | Enter | Launch or Rearm |
+| Steer | WASD or arrow keys | Drag on the battlefield |
+| Steer slowly | Hold Shift while steering | |
+| Drop a bomb | Space, B or X | B followed by the number of bombs left |
+| Pause or resume | P or Esc | II or GO |
+| Toggle music and sound effects | | SND or OFF |
 
-The game pauses automatically when the browser window loses focus.
+The game pauses when the window loses focus.
 
-## HUD
+<p>
+  <a href="https://rupertgermann.github.io/scrapstorm-squadron/"><img src="screens/title.jpg" alt="The title screen with Launch and Download HTML" width="49%"></a>
+  <a href="https://rupertgermann.github.io/scrapstorm-squadron/?demo=1&amp;boss=1"><img src="screens/boss.jpg" alt="The Ironclad Ace fires a volley at the player's jet" width="49%"></a>
+</p>
 
-The heads-up display reads:
+## How to survive
 
-- `SCORE`: zero-padded running score
-- `HULL`: remaining hull health
-- `SHIELD`: regenerating shield charge
-- `ZONE`: current zone, increasing with distance
+Your shield recharges over time. Once it runs out, hits damage your hull. Collect repair kits to restore it. A bomb clears enemy bullets and damages every enemy on screen.
 
-Status badges appear above the HUD for active modifiers:
+Destroy enemies in quick succession to build a score multiplier. The zone advances as you fly. The three bosses are the Ironclad Ace, Cinder Gunship and Mule Carrier. Defeating one refills your shield and gives you another bomb, up to three.
 
-- `LV2`-`LV5`: current weapon level
-- `SPR`: spread fire timer
-- `LSR`: laser timer
-- `RKT`: remaining rockets
-- `WNG`: active wingmen
-- `MAG`: pickup magnet timer
-- `X2`: score boost
-- `X1.x`: active combo multiplier
+The badges at the bottom of the screen show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
 
-## URL Options
+<details>
+<summary>Zone 4 and the end of a flight</summary>
 
-The browser game supports lightweight demo query options for automated checks and visual review:
+<p>
+  <img src="screens/screen2.png" alt="Flying between tank rounds and collecting rockets in Zone 4" width="49%">
+  <img src="screens/screen1.png" alt="The final score and Rearm button after losing a jet" width="49%">
+</p>
+</details>
 
-- `?demo=1`: start gameplay automatically
-- `?demo=1&boss=1`: start gameplay and spawn a boss encounter
+## Build
 
-Example:
-
-```text
-http://127.0.0.1:3500/?demo=1&boss=1
-```
-
-Cache-busting query strings are used internally by `public/index.html` for game assets.
-
-## Graphics
-
-Runtime graphics live in `public/assets/`:
-
-- `generated-battlefield.png`: scrolling top-down battlefield backdrop
-- `generated-sprite-atlas-alpha.png`: transparent gameplay sprite atlas used by the renderer
-- `generated-sprite-atlas.png`: original chroma-key atlas source
-
-The checked-in art is generated bitmap game art from `gpt-image-2`. The sprite atlas source uses a chroma-key background, and the runtime atlas is an alpha PNG derived from that source.
-
-The sprite atlas includes player aircraft, wingman drones, enemy aircraft, tanks, boss aircraft, pickups, bullets, rockets, explosions, smoke, and muzzle flashes. `public/game.js` maps atlas regions to gameplay entities and falls back to procedural drawing only if an image asset is not available.
-
-The canvas exposes non-visible `data-*` attributes for automated verification:
-
-- `data-state`: current game state
-- `data-zone`: current zone
-- `data-shield`: rounded shield value
-- `data-boss`: active boss archetype, when present
-- `data-graphics`: loaded generated graphics, such as `atlas,battlefield`
-
-## Project Structure
-
-```text
-public/
-  assets/
-    generated-battlefield.png
-    generated-sprite-atlas-alpha.png
-    generated-sprite-atlas.png
-  game.js
-  index.html
-  styles.css
-server.js
-vercel.json
-package.json
-```
-
-## Deploy
-
-For Vercel:
+Use Node.js 18 or newer. There are no packages to install.
 
 ```sh
-vercel
-vercel --prod
+npm run check
+npm run build
 ```
 
-The `vercel.json` file points Vercel at `public/`, so the game deploys as static assets.
+Open `dist/index.html` directly in a browser. This is the same file the [Pages workflow](.github/workflows/pages.yml) publishes. Each build replaces it, so edit the files in [public/](public/) and rebuild after changes.
 
-For a generic Node host:
+[`build.js`](build.js) inlines the CSS, JavaScript and two PNGs into the HTML. The build checks that both images are embedded. The game uses Web Audio to generate the music and sound effects.
 
-```sh
-npm start
-```
+### Local development
 
-Set `PORT` and `HOST` if the host provides them. The server reads both automatically.
+Run `npm run dev` and open [the local game](http://127.0.0.1:3500/). The server reads the source files from `public/` on each request. The **Download HTML** link only appears when a web server serves the single-file build.
+
+- [Start a flight](http://127.0.0.1:3500/?demo=1) with `?demo=1`.
+- [Start a boss fight](http://127.0.0.1:3500/?demo=1&boss=1) with `?demo=1&boss=1`.
+
+Both options also work on the built HTML file. During play, the canvas exposes `data-state`, `data-zone`, `data-shield`, `data-boss` and `data-graphics`. Look for `data-graphics="atlas,battlefield"` after launch to confirm that both images loaded.
+
+### Graphics
+
+The art in [public/assets/](public/assets/) was generated with `gpt-image-2`. The renderer uses `generated-battlefield.png` for the scrolling background and `generated-sprite-atlas-alpha.png` for the aircraft, tanks, pickups and effects. If either image fails to load, [the renderer](public/game.js) draws a fallback. The original chroma-key atlas, `generated-sprite-atlas.png`, stays out of the build.
+
+## Publish to GitHub Pages
+
+For the first deployment, open [Settings → Pages](https://github.com/rupertgermann/scrapstorm-squadron/settings/pages) and select **GitHub Actions** as the [publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow).
+
+Pull requests to `main` run the syntax checks and build. A push to `main` runs the same checks and publishes [the game](https://rupertgermann.github.io/scrapstorm-squadron/) if they pass. Pages serves `index.html` and `social.jpg` for link previews. Only the HTML file is needed to play.
+
+To publish again, run **Deploy game to GitHub Pages** on `main` in [Actions](https://github.com/rupertgermann/scrapstorm-squadron/actions/workflows/pages.yml).
+
+### Other hosting options
+
+Any static host can serve `dist/index.html`. The existing [Vercel configuration](vercel.json) serves `public/` as separate files. For a Node.js host, use `npm start` and set `HOST` and `PORT` as needed. They default to `127.0.0.1` and `3500`.
+
+## Support
+
+Support development on [Patreon](https://patreon.com/rupertgermann) or [Buy Me a Coffee](https://buymeacoffee.com/rupertgermann).
