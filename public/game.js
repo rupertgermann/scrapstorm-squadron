@@ -18,6 +18,11 @@ const badges = document.getElementById("badges");
 const finalScore = document.getElementById("finalScore");
 const touchReticle = document.getElementById("touchReticle");
 
+// Only the hosted, single-file build can offer index.html as an offline copy.
+if (!document.currentScript.src && location.protocol !== "file:") {
+  document.getElementById("downloadGame").hidden = false;
+}
+
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -1932,6 +1937,7 @@ function frame(now) {
 }
 
 window.addEventListener("keydown", event => {
+  if (event.target instanceof HTMLAnchorElement) return;
   keys.add(event.code);
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) {
     event.preventDefault();
