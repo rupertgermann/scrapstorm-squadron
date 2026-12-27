@@ -18,7 +18,7 @@
     <meta name="twitter:image" content="https://rupertgermann.github.io/scrapstorm-squadron/social.jpg" />
     <meta name="twitter:image:alt" content="Scrapstorm Squadron. A blue fighter jet banks over a burning scrapyard." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23181918'/%3E%3Cpath fill='%23f4b547' d='M16 2l3 5v5l11 8v3l-11-3v5l4 3v2l-7-2-7 2v-2l4-3v-5L2 23v-3l11-8V7z'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <link rel="stylesheet" href="styles.css?v=8" />
   </head>
   <body>
     <main class="game-shell" id="gameShell" tabindex="-1">
@@ -70,6 +70,12 @@
             </svg>
           </h1>
           <p class="callout">Rust, rockets, oil fire, and unfair odds.</p>
+          <fieldset class="difficulty">
+            <legend>Difficulty</legend>
+            <label><input type="radio" name="difficulty" value="easy" /><span>Easy</span></label>
+            <label><input type="radio" name="difficulty" value="normal" checked /><span>Normal</span></label>
+            <label><input type="radio" name="difficulty" value="hard" /><span>Hard</span></label>
+          </fieldset>
           <button id="startButton" class="primary-button" type="button">LAUNCH</button>
           <a id="downloadGame" href="./index.html" download="scrapstorm-squadron.html" hidden>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -89,11 +95,17 @@
           <p class="eyebrow">SORTIE LOST</p>
           <h2>Wreckage Recovered</h2>
           <p class="final-score" id="finalScore">000000</p>
+          <fieldset class="difficulty">
+            <legend>Difficulty</legend>
+            <label><input type="radio" name="retryDifficulty" value="easy" /><span>Easy</span></label>
+            <label><input type="radio" name="retryDifficulty" value="normal" checked /><span>Normal</span></label>
+            <label><input type="radio" name="retryDifficulty" value="hard" /><span>Hard</span></label>
+          </fieldset>
           <button id="restartButton" class="primary-button" type="button">REARM</button>
         </div>
       </section>
     </main>
 
-    <script src="game.js?v=7"></script>
+    <script src="game.js?v=8"></script>
   </body>
 </html>

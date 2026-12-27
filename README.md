@@ -25,16 +25,26 @@ To make your own copy from this repository, follow the [build instructions](#bui
 
 The game pauses and clears held controls when the window loses focus. Press P or Esc to resume. When a button has keyboard focus, Enter and Space activate that button.
 
+### Choose a difficulty
+
+Pick a difficulty before launch. The Rearm screen keeps your selection and lets you change it for the next flight. With the difficulty selector focused, use the arrow keys to switch modes and Enter to fly.
+
+| Mode | Incoming fire | Power-ups | Shield recharges after |
+| --- | --- | --- | --- |
+| Easy | Slower shots, 25% less damage | More frequent | 2 seconds without a hit |
+| Normal (default) | Standard speed and damage | Standard drops | 3 seconds without a hit |
+| Hard | Faster shots, 15% more damage | Less frequent | 4 seconds without a hit |
+
 <p>
-  <a href="https://rupertgermann.github.io/scrapstorm-squadron/"><img src="screens/title.jpg" alt="The title screen with Launch and Download HTML" width="49%"></a>
+  <a href="https://rupertgermann.github.io/scrapstorm-squadron/"><img src="screens/title.jpg" alt="The title screen with Easy, Normal and Hard above Launch" width="49%"></a>
   <a href="https://rupertgermann.github.io/scrapstorm-squadron/?demo=1&amp;boss=1"><img src="screens/boss.jpg" alt="The Ironclad Ace fires a volley at the player's jet" width="49%"></a>
 </p>
 
 ## How to survive
 
-Your shield recharges over time. Once it runs out, hits damage your hull. Collect repair kits to restore it. A bomb clears enemy bullets and damages every enemy on screen.
+Avoid hits to give your shield time to recharge. Shield pickups restore 40 points and repair kits restore 22 hull points. A bomb clears incoming fire and damages enemies in play. Wait for the boss's blue shield to disappear before bombing it.
 
-Destroy enemies in quick succession to build a score multiplier. The zone advances as you fly. The three bosses are the Ironclad Ace, Cinder Gunship and Mule Carrier. Defeating one refills your shield and gives you another bomb, up to three.
+Destroy enemies in quick succession to build a score multiplier. The zone advances as you fly. The three bosses are the Ironclad Ace, Cinder Gunship and Mule Carrier. Each drops one power-up and restores one bomb, up to three. A laser bolt can pierce several enemies and hits each one once.
 
 The badges show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). Look along the bottom of the battlefield or to its left on short, wide screens. `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
 
@@ -43,7 +53,7 @@ The badges show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WN
 
 <p>
   <img src="screens/screen2.png" alt="Flying between tank rounds and collecting rockets in Zone 4" width="49%">
-  <img src="screens/screen1.png" alt="The final score and Rearm button after losing a jet" width="49%">
+  <img src="screens/screen1.png" alt="The final score, difficulty selector and Rearm button after losing a jet" width="49%">
 </p>
 </details>
 
@@ -56,11 +66,11 @@ npm run check
 npm run build
 ```
 
-`npm run check` checks JavaScript syntax and runs the [gameplay tests](test/game.test.js). The tests cover bomb kills, pausing, ace fighters, laser damage at different display rates and final scores.
+`npm run check` checks JavaScript syntax and runs the [gameplay tests](test/game.test.js). They cover combat, boss arrivals and rewards, difficulty, shield recharge, sound cues, pausing and final scores.
 
 Open `dist/index.html` directly in a browser. This is the same file the [Pages workflow](.github/workflows/pages.yml) publishes. Each build replaces it, so edit the files in [public/](public/) and rebuild after changes.
 
-[`build.js`](build.js) inlines the CSS, JavaScript and two PNGs into the HTML. The build checks that both images are embedded. The game uses Web Audio to generate the music and sound effects.
+[`build.js`](build.js) embeds the CSS, JavaScript, two PNGs, sound effects, music and audio credits in the HTML. The game uses Web Audio to mix the flight and boss tracks with the engine, weapons and hit sounds. The recordings come from Remiqora and three CC0 sound packs by Kenney. See the [audio credits](public/audio/credits.txt) for individual sources.
 
 ### Local development
 
@@ -69,7 +79,7 @@ Run `npm run dev` and open [the local game](http://127.0.0.1:3500/). The server 
 - [Start a flight](http://127.0.0.1:3500/?demo=1) with `?demo=1`.
 - [Start a boss fight](http://127.0.0.1:3500/?demo=1&boss=1) with `?demo=1&boss=1`.
 
-Both options also work on the built HTML file. During play, the canvas exposes `data-state`, `data-zone`, `data-shield`, `data-boss` and `data-graphics`. Look for `data-graphics="atlas,battlefield"` after launch to confirm that both images loaded.
+Both options also work on the built HTML file. During play, the canvas exposes `data-state`, `data-difficulty`, `data-zone`, `data-shield`, `data-boss` and `data-graphics`. Look for `data-graphics="atlas,battlefield"` after launch to confirm that both images loaded.
 
 ### Local checks before pushing
 

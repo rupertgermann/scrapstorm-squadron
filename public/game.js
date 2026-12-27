@@ -221,8 +221,15 @@ const dist2 = (a, b) => {
   const dy = a.y - b.y;
   return dx * dx + dy * dy;
 };
+const DIFFICULTIES = {
+  easy:   { damage: 0.75, shotSpeed: 0.85, waveInterval: 1.18, drops: 1.2, shieldDelay: 2 },
+  normal: { damage: 1,    shotSpeed: 1,    waveInterval: 1,    drops: 1,   shieldDelay: 3 },
+  hard:   { damage: 1.15, shotSpeed: 1.1,  waveInterval: 0.9,  drops: 0.8, shieldDelay: 4 }
+};
+let difficulty = DIFFICULTIES.normal;
 const earlyEase = () => clamp(game.distance / 2600, 0, 1);
-const currentDifficulty = () => 0.62 + earlyEase() * 0.38 + Math.max(0, game.zone - 1) * 0.16;
+const combatZone = () => Math.min(game.zone, 12);
+const enemyStrength = () => 0.62 + earlyEase() * 0.38 + (combatZone() - 1) * 0.16;
 
 const game = {
   state: "menu",
@@ -238,18 +245,11 @@ const game = {
   spawnTimer: 0,
   bossTimer: 22,
   bossActive: false,
-  bossWarning: 0,
   messageTimer: 0,
   message: "",
   muted: false,
   audio: null,
   master: null,
-  sfx: null,
-  music: null,
-  noiseBuffer: null,
-  musicStep: 0,
-  nextBeat: 0,
-  enemyShotCooldown: 0,
   rumbleTimer: 0
 };
 
@@ -261,6 +261,7 @@ const player = {
   maxHp: 100,
   shield: 0,
   maxShield: 140,
+  shieldDelay: 0,
   invulnerable: 0,
   fireTimer: 0,
   rocketTimer: 0,
@@ -286,6 +287,13 @@ const wrecks = [];
 
 function resetGame() {
   clearInput();
+  const group = game.state === "gameover" ? "retryDifficulty" : "difficulty";
+  const level = document.querySelector(`input[name="${group}"]:checked`)?.value || "normal";
+  difficulty = DIFFICULTIES[level];
+  canvas.dataset.difficulty = level;
+  for (const option of document.querySelectorAll('input[name="retryDifficulty"]')) {
+    option.checked = option.value === level;
+  }
   game.state = "playing";
   game.time = 0;
   game.score = 0;
@@ -299,15 +307,14 @@ function resetGame() {
   game.spawnTimer = 1.15;
   game.bossTimer = 36;
   game.bossActive = false;
-  game.bossWarning = 0;
   game.rumbleTimer = 0;
-  game.enemyShotCooldown = 0;
   game.messageTimer = 2.1;
   game.message = "SCRAMBLE";
   player.x = WIDTH / 2;
   player.y = HEIGHT - 96;
   player.hp = player.maxHp;
   player.shield = 90;
+  player.shieldDelay = 0;
   player.invulnerable = 2.2;
   player.fireTimer = 0;
   player.rocketTimer = 0;
@@ -331,10 +338,7 @@ function resetGame() {
   startModal.classList.remove("active");
   gameOverModal.classList.remove("active");
   shell.focus();
-  if (game.audio) {
-    game.nextBeat = game.audio.currentTime + 0.08;
-    game.musicStep = 0;
-  }
+  for (const sound of Object.values(sounds)) sound.nextAt = 0;
   updateHud();
   playSound("start");
   startLoop();
@@ -347,12 +351,12 @@ function endGame() {
   finalScore.textContent = padScore(game.score);
   restartButton.focus();
   player.afterburner = 0;
-  game.bossWarning = 0;
   game.rumbleTimer = 0;
   game.messageTimer = 0;
   game.shake = 1.2;
   game.flash = 0.28;
   burst(player.x, player.y, "#f05b38", 70, 260);
+  updateMusic();
   playSound("playerBoom");
 }
 
@@ -362,173 +366,130 @@ function setPaused(paused = game.state === "playing") {
   pauseButton.textContent = paused ? "GO" : "II";
   updateHud();
   if (paused) {
+    game.audio?.suspend();
     clearInput();
     cancelAnimationFrame(frameId);
     draw();
   } else {
+    startAudio();
     startLoop();
+  }
+}
+
+// Decode once while the title is visible. Playback still starts on a user gesture.
+const sounds = {
+  shot:      { src: "audio/cannon.wav", gain: 0.19, interval: 0.055 },
+  laser:     { src: "audio/laser.wav", gain: 0.12, interval: 0.065 },
+  rocket:    { src: "audio/rocket.wav", gain: 0.24 },
+  enemyShot: { src: "audio/enemy.wav", gain: 0.14, interval: 0.11 },
+  impact:    { src: "audio/impact.wav", gain: 0.18, interval: 0.085 },
+  hit:       { src: "audio/hull.wav", gain: 0.6 },
+  shield:    { src: "audio/shield.wav", gain: 0.22, interval: 0.15 },
+  pickup:    { src: "audio/pickup.wav", gain: 0.31, interval: 0.1 },
+  boom:      { src: "audio/explosion.wav", gain: 0.22, interval: 0.09 },
+  bomb:      { src: "audio/bomb.wav", gain: 0.41, interval: 0.18 },
+  boss:      { src: "audio/warning.wav", gain: 0.22 },
+  engine:    { src: "audio/engine.wav", gain: 0.11 },
+  flight:    { src: "audio/flight.mp3", gain: 0.55 },
+  battle:    { src: "audio/battle.mp3", gain: 0.36 }
+};
+
+async function loadSound(context, sound) {
+  try {
+    const response = await fetch(sound.src);
+    if (!response.ok) throw new Error(response.statusText);
+    sound.buffer = await context.decodeAudioData(await response.arrayBuffer());
+  } catch (error) {
+    console.warn("Could not load game audio", sound.src.slice(0, 60), error);
   }
 }
 
 function startAudio() {
   if (game.audio) {
-    if (game.audio.state === "suspended") game.audio.resume();
+    if (game.audio.state !== "running" && game.state !== "paused") game.audio.resume();
     return;
   }
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) return;
   game.audio = new AudioContext();
   game.master = game.audio.createGain();
-  game.sfx = game.audio.createGain();
-  game.music = game.audio.createGain();
-  game.master.gain.value = 0.28;
-  game.sfx.gain.value = 0.82;
-  game.music.gain.value = 0.18;
-  game.sfx.connect(game.master);
-  game.music.connect(game.master);
-  game.master.connect(game.audio.destination);
-  game.noiseBuffer = makeNoiseBuffer();
-  game.nextBeat = game.audio.currentTime + 0.08;
-  game.musicStep = 0;
-}
-
-function makeNoiseBuffer() {
-  const length = Math.floor(game.audio.sampleRate * 0.7);
-  const buffer = game.audio.createBuffer(1, length, game.audio.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i += 1) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+  game.master.gain.value = game.muted ? 0 : 1;
+  // Catch peaks when a bomb, enemy fire and several impacts coincide.
+  const compressor = game.audio.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 8;
+  compressor.ratio.value = 10;
+  game.master.connect(compressor).connect(game.audio.destination);
+  if (!window.OfflineAudioContext) {
+    for (const sound of Object.values(sounds)) loadSound(game.audio, sound);
   }
-  return buffer;
 }
 
-function playTone({
-  start,
-  end = start,
-  duration = 0.12,
-  gain = 0.05,
-  type = "square",
-  delay = 0,
-  destination = game.sfx,
-  detune = 0
-}) {
-  if (!game.audio || !destination || game.muted) return;
-  const now = game.audio.currentTime + delay;
-  const osc = game.audio.createOscillator();
-  const amp = game.audio.createGain();
-  osc.type = type;
-  osc.detune.value = detune;
-  osc.frequency.setValueAtTime(Math.max(1, start), now);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(1, end), now + duration);
-  amp.gain.setValueAtTime(0.001, now);
-  amp.gain.exponentialRampToValueAtTime(Math.max(0.002, gain), now + 0.01);
-  amp.gain.exponentialRampToValueAtTime(0.001, now + duration);
-  osc.connect(amp);
-  amp.connect(destination);
-  osc.start(now);
-  osc.stop(now + duration + 0.03);
-}
-
-function playNoise(duration = 0.16, gain = 0.08, filterFreq = 1200, delay = 0, type = "lowpass") {
-  if (!game.audio || !game.sfx || !game.noiseBuffer || game.muted) return;
-  const now = game.audio.currentTime + delay;
+function startSample(sound, loop, rate = 1) {
   const source = game.audio.createBufferSource();
-  const filter = game.audio.createBiquadFilter();
-  const amp = game.audio.createGain();
-  source.buffer = game.noiseBuffer;
-  filter.type = type;
-  filter.frequency.setValueAtTime(filterFreq, now);
-  amp.gain.setValueAtTime(gain, now);
-  amp.gain.exponentialRampToValueAtTime(0.001, now + duration);
-  source.connect(filter);
-  filter.connect(amp);
-  amp.connect(game.sfx);
-  source.start(now);
-  source.stop(now + duration + 0.02);
+  const volume = game.audio.createGain();
+  source.buffer = sound.buffer;
+  source.loop = loop;
+  source.playbackRate.value = rate;
+  volume.gain.value = loop ? 0 : sound.gain;
+  source.connect(volume).connect(game.master);
+  // Keep the flight track on the sortie clock across boss fights.
+  source.start(0, sound === sounds.flight ? game.time % sound.buffer.duration : 0);
+  if (loop) {
+    volume.gain.setTargetAtTime(sound.gain, game.audio.currentTime, 0.08);
+    sound.loop = { source, volume };
+  }
 }
 
-function playMusicPulse(time) {
-  if (!game.audio || !game.music || game.muted || game.state !== "playing") return;
-  const scale = [55, 55, 73.42, 65.41, 55, 82.41, 73.42, 49];
-  const bass = scale[game.musicStep % scale.length];
-  playTone({
-    start: bass,
-    end: bass * 0.98,
-    duration: 0.18,
-    gain: 0.026,
-    type: "triangle",
-    delay: Math.max(0, time - game.audio.currentTime),
-    destination: game.music
-  });
-  if (game.musicStep % 4 === 2) {
-    playTone({
-      start: bass * 4,
-      end: bass * 3.98,
-      duration: 0.08,
-      gain: 0.012,
-      type: "square",
-      delay: Math.max(0, time - game.audio.currentTime),
-      destination: game.music,
-      detune: -8
-    });
-  }
-  game.musicStep += 1;
+function stopLoop(sound) {
+  if (!sound.loop) return;
+  const { source, volume } = sound.loop;
+  const now = game.audio.currentTime;
+  volume.gain.setTargetAtTime(0, now, 0.06);
+  source.stop(now + 0.35);
+  sound.loop = null;
 }
 
 function updateMusic() {
-  if (!game.audio || game.muted || game.state !== "playing") return;
-  const now = game.audio.currentTime;
-  const beat = game.bossActive ? 0.22 : 0.3;
-  game.nextBeat = Math.max(game.nextBeat, now);
-  if (game.nextBeat < now + 0.12) {
-    playMusicPulse(game.nextBeat);
-    game.nextBeat += beat;
+  if (!game.audio) return;
+  const flying = game.state === "playing";
+  for (const sound of [sounds.engine, sounds.flight, sounds.battle]) {
+    const wanted = sound === sounds.engine || sound === (game.bossActive ? sounds.battle : sounds.flight);
+    if (!flying || !wanted) stopLoop(sound);
+    else if (!sound.loop && sound.buffer) startSample(sound, true);
   }
 }
 
-function playSound(type) {
-  if (game.muted || !game.audio || !game.sfx) return;
+// The launch signal also works on the very first click, before decoding finishes.
+function chirp(frequency, delay = 0) {
+  const at = game.audio.currentTime + delay;
+  const tone = game.audio.createOscillator();
+  const volume = game.audio.createGain();
+  tone.frequency.value = frequency;
+  volume.gain.setValueAtTime(0, at);
+  volume.gain.linearRampToValueAtTime(0.1, at + 0.006);
+  volume.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+  tone.connect(volume).connect(game.master);
+  tone.start(at);
+  tone.stop(at + 0.16);
+}
 
-  if (type === "shot") {
-    playTone({ start: 520, end: 145, duration: 0.055, gain: 0.022, type: "square" });
-    playNoise(0.035, 0.018, 3600, 0, "highpass");
-  } else if (type === "laser") {
-    playTone({ start: 940, end: 420, duration: 0.095, gain: 0.035, type: "sawtooth" });
-    playTone({ start: 1410, end: 720, duration: 0.06, gain: 0.012, type: "triangle", detune: 7 });
-  } else if (type === "enemyShot") {
-    if (game.enemyShotCooldown > 0) return;
-    game.enemyShotCooldown = 0.08;
-    playTone({ start: 210, end: 125, duration: 0.08, gain: 0.025, type: "square" });
-    playNoise(0.045, 0.012, 1800, 0, "bandpass");
-  } else if (type === "pickup") {
-    playTone({ start: 360, end: 720, duration: 0.09, gain: 0.055, type: "triangle" });
-    playTone({ start: 540, end: 960, duration: 0.1, gain: 0.035, type: "triangle", delay: 0.055 });
-    playTone({ start: 810, end: 1215, duration: 0.11, gain: 0.026, type: "sine", delay: 0.11 });
-  } else if (type === "hit") {
-    playNoise(0.12, 0.095, 900);
-    playTone({ start: 185, end: 54, duration: 0.12, gain: 0.05, type: "sawtooth" });
-  } else if (type === "shield") {
-    playTone({ start: 260, end: 620, duration: 0.16, gain: 0.05, type: "triangle" });
-    playTone({ start: 520, end: 820, duration: 0.16, gain: 0.025, type: "sine", delay: 0.03 });
-  } else if (type === "boom") {
-    playNoise(0.24, 0.14, 760);
-    playTone({ start: 108, end: 28, duration: 0.22, gain: 0.11, type: "sawtooth" });
-  } else if (type === "playerBoom") {
-    playNoise(0.72, 0.22, 580);
-    playTone({ start: 142, end: 20, duration: 0.62, gain: 0.18, type: "sawtooth" });
-    playTone({ start: 71, end: 18, duration: 0.7, gain: 0.12, type: "square", delay: 0.08 });
-  } else if (type === "bomb") {
-    playNoise(0.52, 0.2, 620);
-    playTone({ start: 210, end: 30, duration: 0.44, gain: 0.16, type: "square" });
-    playTone({ start: 420, end: 62, duration: 0.28, gain: 0.05, type: "sawtooth", delay: 0.04 });
-  } else if (type === "boss") {
-    playTone({ start: 82, end: 82, duration: 0.5, gain: 0.12, type: "sawtooth" });
-    playTone({ start: 123, end: 118, duration: 0.5, gain: 0.08, type: "square", delay: 0.06 });
-    playNoise(0.35, 0.08, 420, 0.08);
-  } else if (type === "start") {
-    playTone({ start: 220, end: 330, duration: 0.12, gain: 0.055, type: "square" });
-    playTone({ start: 330, end: 494, duration: 0.12, gain: 0.055, type: "square", delay: 0.09 });
-    playTone({ start: 494, end: 659, duration: 0.2, gain: 0.06, type: "triangle", delay: 0.18 });
+function playSound(type) {
+  if (!game.audio || game.muted) return;
+  if (type === "start") {
+    chirp(330);
+    chirp(494, 0.08);
+    chirp(659, 0.16);
+    return;
+  }
+  const sound = type === "playerBoom" ? sounds.bomb : sounds[type];
+  const now = game.audio.currentTime;
+  if (type !== "playerBoom" && now < sound.nextAt) return;
+  sound.nextAt = now + (sound.interval || 0);
+  if (sound.buffer) {
+    startSample(sound, false, type === "playerBoom" ? 0.72 : 1);
+  } else {
+    chirp(type === "pickup" ? 880 : type === "shot" ? 330 : 160);
   }
 }
 
@@ -552,12 +513,12 @@ function padScore(value) {
 }
 
 function spawnEnemy(type, x, y, overrides = {}) {
-  const difficulty = currentDifficulty();
+  const strength = enemyStrength();
   const early = 1 - earlyEase();
   const data = {
     scout: {
-      hp: 9 + difficulty * 4,
-      speed: 76 + difficulty * 24,
+      hp: 9 + strength * 4,
+      speed: 76 + strength * 24,
       radius: 16,
       score: 95,
       fireEvery: 1.85 + early * 0.5,
@@ -565,8 +526,8 @@ function spawnEnemy(type, x, y, overrides = {}) {
       palette: "enemy"
     },
     heavy: {
-      hp: 42 + difficulty * 10,
-      speed: 42 + difficulty * 9,
+      hp: 42 + strength * 10,
+      speed: 42 + strength * 9,
       radius: 24,
       score: 260,
       fireEvery: 1.42 + early * 0.38,
@@ -574,8 +535,8 @@ function spawnEnemy(type, x, y, overrides = {}) {
       palette: "heavy"
     },
     ace: {
-      hp: 24 + difficulty * 7,
-      speed: 70 + difficulty * 16,
+      hp: 24 + strength * 7,
+      speed: 70 + strength * 16,
       radius: 19,
       score: 190,
       fireEvery: 1.15 + early * 0.3,
@@ -583,8 +544,8 @@ function spawnEnemy(type, x, y, overrides = {}) {
       palette: "enemy"
     },
     tank: {
-      hp: 34 + difficulty * 10,
-      speed: 48 + difficulty * 8,
+      hp: 34 + strength * 10,
+      speed: 48 + strength * 8,
       radius: 22,
       score: 210,
       fireEvery: 1.55 + early * 0.35,
@@ -592,7 +553,7 @@ function spawnEnemy(type, x, y, overrides = {}) {
       palette: "tank"
     },
     boss: {
-      hp: 560 + game.zone * 155,
+      hp: 560 + combatZone() * 155,
       speed: 20,
       radius: 62,
       score: 2200 + game.zone * 350,
@@ -632,7 +593,7 @@ function spawnEnemy(type, x, y, overrides = {}) {
 
 function spawnWave() {
   if (game.bossActive) return;
-  const difficulty = currentDifficulty();
+  const strength = enemyStrength();
   const early = 1 - earlyEase();
   const roll = Math.random();
   const side = chance(0.5) ? -1 : 1;
@@ -640,7 +601,7 @@ function spawnWave() {
   const scoutOnly = game.zone === 1 && game.distance < 1450;
 
   if (scoutOnly || roll < 0.48 - early * 0.08) {
-    const count = Math.floor(rand(2, scoutOnly ? 3.25 : 4 + Math.min(3, difficulty)));
+    const count = Math.floor(rand(2, scoutOnly ? 3.25 : 4 + strength));
     for (let i = 0; i < count; i += 1) {
       spawnEnemy("scout", x + (i - count / 2) * 34, -35 - i * 28, {
         vx: side * rand(12, scoutOnly ? 28 : 44),
@@ -656,67 +617,66 @@ function spawnWave() {
   } else if (roll < 0.84) {
     spawnEnemy("ace", side < 0 ? WIDTH + 30 : -30, rand(-80, -24), {
       vx: side < 0 ? -92 : 92,
-      vy: 74 + difficulty * 10
+      vy: 74 + strength * 10
     });
   } else {
     const lane = chance(0.5) ? rand(58, 132) : rand(WIDTH - 132, WIDTH - 58);
-    spawnEnemy("tank", lane, -45, { vx: 0, vy: 54 + difficulty * 7 });
+    spawnEnemy("tank", lane, -45, { vx: 0, vy: 54 + strength * 7 });
     if (game.zone > 1 && chance(0.45)) spawnEnemy("tank", WIDTH - lane, -135, { vx: 0 });
   }
 }
 
 function spawnBoss() {
+  const zone = combatZone();
   const bossDeck = [
     {
       bossKind: "dreadnought",
       name: "IRONCLAD ACE",
-      hp: 650 + game.zone * 150,
+      hp: 650 + zone * 150,
       radius: 64,
       fireEvery: 0.72
     },
     {
       bossKind: "gunship",
       name: "CINDER GUNSHIP",
-      hp: 570 + game.zone * 135,
+      hp: 570 + zone * 135,
       radius: 58,
       fireEvery: 0.48
     },
     {
       bossKind: "carrier",
       name: "MULE CARRIER",
-      hp: 760 + game.zone * 170,
+      hp: 760 + zone * 170,
       radius: 68,
       fireEvery: 0.86
     }
   ];
   const spec = bossDeck[(game.zone - 1) % bossDeck.length];
   game.bossActive = true;
-  game.bossWarning = 3;
   game.message = spec.name;
   game.messageTimer = 2.6;
   game.shake = 0.75;
   game.rumbleTimer = 2.2;
   enemyBullets.length = 0;
-  spawnEnemy("boss", WIDTH / 2, -120, { vx: 0, vy: 24, ...spec });
+  spawnEnemy("boss", WIDTH / 2, -120, { vx: 0, vy: 96, entering: true, ...spec });
   playSound("boss");
 }
 
 function maybeDrop(enemy) {
   const early = 1 - earlyEase();
+  const rates = { scout: 0.12 + early * 0.05, ace: 0.2, heavy: 0.28, tank: 0.28 };
+  if (enemy.type !== "boss" && !chance(rates[enemy.type] * difficulty.drops)) return;
   const weights = [
     ["spread", 0.14],
     ["laser", 0.1],
     ["rockets", 0.14],
-    ["shield", 0.16 + early * 0.08],
+    ["shield", 0.12 + early * 0.04],
     ["wingmen", 0.1],
     ["bomb", 0.07],
-    ["repair", player.hp < 80 ? 0.18 : 0.07 + early * 0.05],
+    ["repair", player.hp < 80 ? 0.12 : 0.06],
     ["magnet", 0.07],
     ["score", 0.08]
   ];
-  let dropChance = enemy.type === "boss" ? 1 : enemy.type === "heavy" || enemy.type === "tank" ? 0.48 : 0.2 + early * 0.08;
-  if (enemy.type === "ace") dropChance += 0.12;
-  if (!chance(dropChance)) return;
   const total = weights.reduce((sum, item) => sum + item[1], 0);
   let pick = Math.random() * total;
   let kind = "spread";
@@ -781,31 +741,35 @@ function firePlayer(dt) {
     }
     player.rocketStock -= count;
     player.rocketTimer = 0.8;
+    playSound("rocket");
   }
 }
 
 function addBullet(x, y, vx, vy, damage, radius, color, type) {
-  bullets.push({ x, y, vx, vy, damage, radius, color, type, life: 1.8 });
+  const bullet = { x, y, vx, vy, damage, radius, color, type, life: 1.8 };
+  if (type === "laser") bullet.hits = new Set();
+  bullets.push(bullet);
 }
 
 function enemyFire(enemy) {
+  const zone = combatZone();
   if (enemy.type === "boss") {
     const base = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-    const pressure = 0.82 + earlyEase() * 0.18 + game.zone * 0.04;
+    const pressure = 0.82 + earlyEase() * 0.18 + zone * 0.04;
     const pattern = Math.floor(enemy.t * (enemy.bossKind === "gunship" ? 3.2 : 2.1)) % 4;
 
     if (enemy.bossKind === "carrier" && enemy.volley % 4 === 0) {
       spawnEnemy("scout", enemy.x - 58, enemy.y + 18, {
         vx: -45,
-        vy: 92 + game.zone * 5,
+        vy: 92 + zone * 5,
         fireTimer: 1.6,
-        hp: 12 + game.zone * 2
+        hp: 12 + zone * 2
       });
       spawnEnemy("scout", enemy.x + 58, enemy.y + 18, {
         vx: 45,
-        vy: 92 + game.zone * 5,
+        vy: 92 + zone * 5,
         fireTimer: 1.6,
-        hp: 12 + game.zone * 2
+        hp: 12 + zone * 2
       });
     }
 
@@ -833,7 +797,7 @@ function enemyFire(enemy) {
   }
 
   const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-  const speedScale = 0.78 + earlyEase() * 0.22;
+  const speedScale = 0.78 + earlyEase() * 0.22 + Math.max(0, zone - 3) * 0.02;
   if (enemy.type === "heavy") {
     addEnemyBullet(enemy.x - 14, enemy.y + 20, angle - 0.09, 145 * speedScale, 10, "#ffb84f");
     addEnemyBullet(enemy.x + 14, enemy.y + 20, angle + 0.09, 145 * speedScale, 10, "#ffb84f");
@@ -850,6 +814,7 @@ function enemyFire(enemy) {
 }
 
 function addEnemyBullet(x, y, angle, speed, radius, color) {
+  speed *= difficulty.shotSpeed;
   enemyBullets.push({
     x,
     y,
@@ -861,6 +826,12 @@ function addEnemyBullet(x, y, angle, speed, radius, color) {
   });
 }
 
+// Give the larger sprites room to clear the score and shield bars.
+function canTarget(enemy) {
+  const top = enemy.type === "heavy" || enemy.type === "tank" ? 64 : 0;
+  return !enemy.dead && !enemy.entering && enemy.y >= top && enemy.y <= HEIGHT && enemy.x >= 0 && enemy.x <= WIDTH;
+}
+
 function useBomb() {
   if (game.state !== "playing" || player.bombStock <= 0) return;
   player.bombStock -= 1;
@@ -870,7 +841,7 @@ function useBomb() {
 
   for (const bullet of enemyBullets) bullet.dead = true;
   for (const enemy of enemies) {
-    if (enemy.dead) continue;
+    if (!canTarget(enemy)) continue;
     enemy.hp -= enemy.type === "boss" ? 180 : 999;
     if (enemy.hp <= 0) {
       killEnemy(enemy);
@@ -897,7 +868,7 @@ function applyPowerup(kind) {
   } else if (kind === "rockets") {
     player.rocketStock = clamp(player.rocketStock + 7, 0, 22);
   } else if (kind === "shield") {
-    player.shield = clamp(player.shield + 68, 0, player.maxShield);
+    player.shield = clamp(player.shield + 40, 0, player.maxShield);
     player.invulnerable = Math.max(player.invulnerable, 0.35);
     playSound("shield");
   } else if (kind === "wingmen") {
@@ -905,7 +876,7 @@ function applyPowerup(kind) {
   } else if (kind === "bomb") {
     player.bombStock = clamp(player.bombStock + 1, 0, 3);
   } else if (kind === "repair") {
-    player.hp = clamp(player.hp + 34, 0, player.maxHp);
+    player.hp = clamp(player.hp + 22, 0, player.maxHp);
   } else if (kind === "magnet") {
     player.magnetTimer = Math.max(player.magnetTimer, 12);
   } else if (kind === "score") {
@@ -915,14 +886,16 @@ function applyPowerup(kind) {
 
 function damagePlayer(amount, x, y) {
   if (player.invulnerable > 0 || game.state !== "playing") return;
-  const easedAmount = Math.max(6, amount * (0.72 + earlyEase() * 0.28));
+  const easedAmount = Math.max(6, amount * (0.72 + earlyEase() * 0.28) * difficulty.damage);
   const shielded = Math.min(player.shield, easedAmount);
+  const hullDamage = easedAmount - shielded;
   player.shield -= shielded;
-  player.hp -= easedAmount - shielded;
-  player.invulnerable = shielded > 0 ? 0.42 : 0.65;
+  player.shieldDelay = difficulty.shieldDelay;
+  player.hp -= hullDamage;
+  player.invulnerable = hullDamage > 0 ? 0.65 : 0.42;
   game.shake = Math.max(game.shake, 0.38);
-  burst(x, y, shielded > 0 ? "#68e6ff" : "#ff5a3c", 16, 180);
-  playSound(shielded > 0 ? "shield" : "hit");
+  burst(x, y, hullDamage > 0 ? "#ff5a3c" : "#68e6ff", 16, 180);
+  playSound(hullDamage > 0 ? "hit" : "shield");
   if (player.hp <= 0) endGame();
 }
 
@@ -941,8 +914,6 @@ function update(dt) {
   game.zone = Math.max(1, Math.floor(game.distance / 1350) + 1);
   game.spawnTimer -= dt;
   game.bossTimer -= dt;
-  game.bossWarning = Math.max(0, game.bossWarning - dt);
-  game.enemyShotCooldown = Math.max(0, game.enemyShotCooldown - dt);
   game.rumbleTimer = Math.max(0, game.rumbleTimer - dt);
   game.messageTimer = Math.max(0, game.messageTimer - dt);
   game.comboTimer -= dt;
@@ -954,17 +925,20 @@ function update(dt) {
   player.magnetTimer = Math.max(0, player.magnetTimer - dt);
   player.scoreTimer = Math.max(0, player.scoreTimer - dt);
   player.afterburner = Math.max(0, player.afterburner - dt * 4);
-  player.shield = clamp(player.shield + dt * (game.zone <= 1 ? 6.2 : 3.8), 0, player.maxShield);
+  player.shieldDelay = Math.max(0, player.shieldDelay - dt);
+  if (player.shieldDelay === 0) {
+    player.shield = clamp(player.shield + dt * (game.zone <= 1 ? 6.2 : 3.8), 0, player.maxShield);
+  }
 
   if (game.spawnTimer <= 0) {
     spawnWave();
-    const pace = clamp(1.45 - game.distance / 7800, 0.48, 1.45);
-    game.spawnTimer = rand(0.68, 1.52) * pace;
+    const pace = clamp(1.45 - game.distance / 7800, 0.62, 1.45);
+    game.spawnTimer = rand(0.68, 1.52) * pace * difficulty.waveInterval;
   }
 
   if (game.bossTimer <= 0 && !game.bossActive) {
     spawnBoss();
-    game.bossTimer = 42 + game.zone * 2;
+    game.bossTimer = 42 + combatZone() * 2;
   }
 
   updatePlayer(dt);
@@ -1043,7 +1017,7 @@ function nearestEnemy(x, y, range) {
   let best = null;
   let bestDist = range * range;
   for (const enemy of enemies) {
-    if (enemy.dead) continue;
+    if (!canTarget(enemy)) continue;
     const dx = enemy.x - x;
     const dy = enemy.y - y;
     const d = dx * dx + dy * dy;
@@ -1074,10 +1048,14 @@ function updateEnemies(dt) {
     } else if (enemy.type === "boss") {
       enemy.y += enemy.vy * dt;
       const targetY = enemy.bossKind === "carrier" ? 112 : 92;
-      if (enemy.y > targetY) enemy.vy = 0;
+      if (enemy.entering && enemy.y >= targetY) {
+        enemy.y = targetY;
+        enemy.vy = 0;
+        enemy.entering = false;
+      }
       if (enemy.bossKind === "gunship") {
-        enemy.x = WIDTH / 2 + Math.sin(enemy.t * 1.65) * 128;
-        enemy.y += Math.sin(enemy.t * 2.2) * 8 * dt;
+        enemy.x = WIDTH / 2 + Math.sin(enemy.t * 1.25) * 106;
+        if (!enemy.entering) enemy.y += Math.sin(enemy.t * 2.2) * 8 * dt;
       } else if (enemy.bossKind === "carrier") {
         enemy.x = WIDTH / 2 + Math.sin(enemy.t * 0.62) * 78;
       } else {
@@ -1089,7 +1067,7 @@ function updateEnemies(dt) {
     }
 
     enemy.x = clamp(enemy.x, -40, WIDTH + 40);
-    if (enemy.fireTimer <= 0 && enemy.y > -20 && enemy.y < HEIGHT - 120) {
+    if (enemy.fireTimer <= 0 && canTarget(enemy) && enemy.y < HEIGHT - 120) {
       enemy.fireTimer = enemy.fireEvery * rand(0.72, 1.25);
       enemyFire(enemy);
     }
@@ -1147,23 +1125,23 @@ function collisions() {
   for (const bullet of bullets) {
     if (bullet.dead) continue;
     for (const enemy of enemies) {
-      if (enemy.dead) continue;
+      if (!canTarget(enemy) || bullet.hits?.has(enemy)) continue;
       const reach = bullet.radius + enemy.radius;
       if (dist2(bullet, enemy) <= reach * reach) {
         enemy.hp -= bullet.damage;
         enemy.flash = 0.18;
-        bullet.dead = bullet.type !== "laser";
+        if (bullet.hits) bullet.hits.add(enemy);
+        else bullet.dead = true;
         if (bullet.type === "rocket") {
-          bullet.dead = true;
           burst(bullet.x, bullet.y, "#ff8a4d", 18, 170);
           splashDamage(bullet.x, bullet.y, 70, 26);
           game.shake = Math.max(game.shake, 0.18);
-          playSound("boom");
         } else {
           particles.push(spark(bullet.x, bullet.y, bullet.color, 0.18));
         }
         if (enemy.hp <= 0) killEnemy(enemy);
-        break;
+        else playSound("impact");
+        if (bullet.dead) break;
       }
     }
   }
@@ -1179,7 +1157,7 @@ function collisions() {
   }
 
   for (const enemy of enemies) {
-    if (enemy.dead || enemy.type === "boss") continue;
+    if (enemy.type === "boss" || !canTarget(enemy)) continue;
     const reach = enemy.radius + player.radius;
     if (dist2(enemy, player) <= reach * reach) {
       enemy.hp = 0;
@@ -1209,7 +1187,7 @@ function collisions() {
 function splashDamage(x, y, radius, damage) {
   const rr = radius * radius;
   for (const enemy of enemies) {
-    if (enemy.dead) continue;
+    if (!canTarget(enemy)) continue;
     const d = (enemy.x - x) ** 2 + (enemy.y - y) ** 2;
     if (d <= rr) {
       enemy.hp -= damage;
@@ -1229,23 +1207,10 @@ function killEnemy(enemy) {
   game.shake = Math.max(game.shake, enemy.type === "boss" ? 1 : 0.28);
   if (enemy.type === "boss") {
     game.bossActive = false;
-    game.bossWarning = 0;
+    game.bossTimer = Math.max(game.bossTimer, 12);
     game.message = `${enemy.name || "BOSS"} DOWN`;
     game.messageTimer = 2.2;
     player.bombStock = clamp(player.bombStock + 1, 0, 3);
-    player.shield = player.maxShield;
-    for (let i = 0; i < 5; i += 1) {
-      pickups.push({
-        kind: ["spread", "rockets", "shield", "score", "repair"][i],
-        x: enemy.x + (i - 2) * 36,
-        y: enemy.y + rand(-10, 20),
-        vx: rand(-60, 60),
-        vy: rand(-90, -30),
-        radius: 16,
-        life: 10,
-        t: 0
-      });
-    }
   } else {
     wrecks.push({
       x: enemy.x,
@@ -1606,12 +1571,15 @@ function drawEnemies() {
       ctx.fillRect(-enemy.radius, -enemy.radius, enemy.radius * 2, enemy.radius * 2);
     }
 
-    if (enemy.type === "boss" || enemy.hp < enemy.maxHp) {
+    if (enemy.entering) {
+      drawAtlasFrame("shieldOrb", 0, 0, 212, 176, { alpha: 0.52 });
+    } else if (enemy.type === "boss" || enemy.hp < enemy.maxHp) {
       const width = enemy.type === "boss" ? 112 : enemy.radius * 2;
+      const barY = enemy.type === "boss" ? enemy.radius + 12 : -enemy.radius - 16;
       ctx.fillStyle = "#101010";
-      ctx.fillRect(-width / 2, -enemy.radius - 16, width, 5);
+      ctx.fillRect(-width / 2, barY, width, 5);
       ctx.fillStyle = enemy.type === "boss" ? "#e45237" : "#f1b84c";
-      ctx.fillRect(-width / 2, -enemy.radius - 16, width * clamp(enemy.hp / enemy.maxHp, 0, 1), 5);
+      ctx.fillRect(-width / 2, barY, width * clamp(enemy.hp / enemy.maxHp, 0, 1), 5);
     }
     ctx.restore();
   }
@@ -1874,7 +1842,7 @@ function drawMessages() {
 
 function drawOverlay() {
   ctx.save();
-  if (game.bossWarning > 0) {
+  if (game.bossActive && game.state === "playing" && enemies.some(enemy => enemy.entering)) {
     const flash = Math.floor(game.time * 9) % 2 === 0;
     ctx.globalAlpha = flash ? 0.24 : 0.08;
     ctx.fillStyle = "#b73728";
@@ -1989,6 +1957,7 @@ function frame(now) {
 
 window.addEventListener("keydown", event => {
   if (event.target instanceof HTMLAnchorElement) return;
+  if (event.target instanceof HTMLInputElement && event.code !== "Enter") return;
   if (event.target instanceof HTMLButtonElement && (event.code === "Space" || event.code === "Enter")) {
     if (event.repeat) event.preventDefault();
     return;
@@ -2040,7 +2009,6 @@ restartButton.addEventListener("click", () => {
 });
 
 pauseButton.addEventListener("click", () => {
-  startAudio();
   setPaused();
 });
 
@@ -2049,7 +2017,7 @@ muteButton.addEventListener("click", () => {
   muteButton.textContent = game.muted ? "OFF" : "SND";
   if (!game.muted) startAudio();
   if (game.master && game.audio) {
-    game.master.gain.setTargetAtTime(game.muted ? 0 : 0.28, game.audio.currentTime, 0.02);
+    game.master.gain.setTargetAtTime(game.muted ? 0 : 1, game.audio.currentTime, 0.02);
   }
 });
 
@@ -2072,6 +2040,11 @@ if (launchParams.has("demo")) {
 window.addEventListener("blur", () => {
   if (game.state === "playing") setPaused(true);
 });
+
+if (window.OfflineAudioContext) {
+  const decoder = new OfflineAudioContext(1, 1, 44100);
+  for (const sound of Object.values(sounds)) loadSound(decoder, sound);
+}
 
 updateGraphicsStatus();
 updateHud();
