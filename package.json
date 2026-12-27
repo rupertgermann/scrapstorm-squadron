@@ -1,6 +1,7 @@
 {
   "name": "scrapstorm-squadron",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "A gritty retro arcade up-scrolling fighter jet browser game.",
   "type": "commonjs",

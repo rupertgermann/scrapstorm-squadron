@@ -2,7 +2,7 @@
 
 Fly a fighter jet through waves of scouts, bombers and tanks in this vertical arcade shooter. Your guns fire automatically. Steer between volleys, pick up wingmen and save a bomb for the next boss.
 
-**[Play Scrapstorm Squadron on GitHub Pages](https://rupertgermann.github.io/scrapstorm-squadron/)** · [Play offline](#play-offline) · [Controls](#controls) · [Build](#build) · [Support](#support)
+**[Play Scrapstorm Squadron on GitHub Pages](https://rupertgermann.github.io/scrapstorm-squadron/)** · [Play offline](#play-offline) · [Controls](#controls) · [Build](#build) · [Support](#support) · [License](#license)
 
 [![Scrapstorm Squadron. A blue fighter jet banks over a burning scrapyard.](public/social.jpg)](https://rupertgermann.github.io/scrapstorm-squadron/)
 
@@ -88,3 +88,7 @@ Any static host can serve `dist/index.html`. The existing [Vercel configuration]
 ## Support
 
 Support development on [Patreon](https://patreon.com/rupertgermann) or [Buy Me a Coffee](https://buymeacoffee.com/rupertgermann).
+
+## License
+
+Scrapstorm Squadron is available under the [MIT license](LICENSE). The build includes the full license text in the standalone HTML file.
