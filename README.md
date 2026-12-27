@@ -35,10 +35,14 @@ Pick a difficulty before launch. The Rearm screen keeps your selection and lets 
 | Normal (default) | Standard speed and damage | Standard drops | 3 seconds without a hit |
 | Hard | Faster shots, 15% more damage | Less frequent | 4 seconds without a hit |
 
-<p>
-  <a href="https://rupertgermann.github.io/scrapstorm-squadron/"><img src="screens/title.jpg" alt="The title screen with Easy, Normal and Hard above Launch" width="49%"></a>
-  <a href="https://rupertgermann.github.io/scrapstorm-squadron/?demo=1&amp;boss=1"><img src="screens/boss.jpg" alt="The Ironclad Ace fires a volley at the player's jet" width="49%"></a>
+<details>
+<summary>Choose a difficulty before launch or after a flight</summary>
+
+<p align="center">
+  <img src="screens/title.jpg" alt="Title screen with Normal selected, the Launch button and the offline download link" width="48%">
+  <img src="screens/rearm.jpg" alt="End of a flight in Zone 4 with 73 kills, one boss defeated and the difficulty selector above Rearm" width="48%">
 </p>
+</details>
 
 ## How to survive
 
@@ -46,11 +50,17 @@ Avoid hits to give your shield time to recharge. Shield pickups restore 40 point
 
 Watch for diving drones over **Breaker Yard**, escorted bombers over **Smelter Row** and tanks on the tracks along **Freight Line**. Keep an eye on both flanks when scouts cross the runway. A laser bolt can pierce several enemies and hits each one once.
 
+<p align="center">
+  <img src="screens/breaker-yard.jpg" alt="A hauler carrying two drones and a yellow power cell flies between the cranes in Breaker Yard" width="32%">
+  <img src="screens/overdrive.jpg" alt="Overdrive adds two streams of gold shots over Smelter Row. A gold ring around the jet shows the time left." width="32%">
+  <img src="screens/boss.jpg" alt="The jet banks left to avoid the three dashed firing lanes of the Ironclad Ace over Freight Line" width="32%">
+</p>
+
 Shoot down a hauler with a yellow lightning bolt to release its power cell. Two attack drones break away from the wreck. Grab the cell for five seconds of **Overdrive**. You get two extra guns, and a kill can send an electric arc through two nearby enemies. The gold ring around your jet counts down the remaining time. Overdrive triples points in place of `X2`. Quick kills build a separate combo.
 
 Another hauler arrives before each boss. Catch its cell on the way down to clear the drone rush, or slip through the gap between the two flights. Easy sends six drones, Normal sends eight and Hard sends ten.
 
-The bosses take turns. At half armor, each boss marks its next special attack with dashed lines. You have about a second to move. Each victory drops one power-up and restores one bomb, up to three.
+The bosses take turns. At half armor, each boss marks its next special attack with dashed lines. You have about a second to move. Each victory drops one power-up and restores one bomb, up to three. [Try the first boss fight](https://rupertgermann.github.io/scrapstorm-squadron/?demo=1&boss=1).
 
 | Boss | How to dodge the special attack |
 | --- | --- |
@@ -59,15 +69,6 @@ The bosses take turns. At half armor, each boss marks its next special attack wi
 | Mule Carrier | Fly down the center between the two fans of shells. |
 
 The badges show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). Look along the bottom of the battlefield or to its left on short, wide screens. `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
-
-<details>
-<summary>Zone 4 and the end of a flight</summary>
-
-<p>
-  <img src="screens/screen2.png" alt="Flying between tank rounds and collecting rockets in Zone 4" width="49%">
-  <img src="screens/screen1.png" alt="The final score, difficulty selector and Rearm button after losing a jet" width="49%">
-</p>
-</details>
 
 ## Build
 
