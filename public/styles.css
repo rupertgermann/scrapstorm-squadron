@@ -420,10 +420,16 @@ h2 {
 }
 
 .final-score {
-  margin: 14px 0 18px;
+  margin: 12px 0 4px;
   color: #fff0af;
   font-size: clamp(1.5rem, 9cqw, 2.4rem);
   text-shadow: 3px 3px 0 #000;
+}
+
+.sortie-stats {
+  margin: 0 0 16px;
+  font: bold clamp(0.65rem, 3.2cqw, 0.85rem) Arial, sans-serif;
+  color: #f4d69b;
 }
 
 @container (max-width: 420px) {

@@ -10,7 +10,7 @@ const license = fs.readFileSync(path.join(__dirname, "LICENSE"), "utf8").trim();
 const audioCredits = read("audio/credits.txt").trim();
 
 // Embed only the PNGs the renderer loads, leaving the original chroma-key atlas out.
-const script = read("game.js")
+const inlineScript = file => read(file)
   .replace(/"(assets\/[\w-]+\.png)(?:\?[^"]*)?"/g, (_, file) => `"data:image/png;base64,${read(file, "base64")}"`)
   .replace(/"(audio\/[\w-]+\.(wav|mp3))"/g, (_, file, format) => {
     const mime = format === "mp3" ? "audio/mpeg" : "audio/wav";
@@ -21,7 +21,7 @@ const script = read("game.js")
 const html = read("index.html")
   .replace(/(?=<html\b)/, () => `<!--\nScrapstorm Squadron\n\n${license}\n\n${audioCredits}\n-->\n`)
   .replace(/<link rel="stylesheet" href="styles\.css(?:\?[^"]*)?"\s*\/>/, () => `<style>\n${read("styles.css")}\n</style>`)
-  .replace(/<script src="game\.js(?:\?[^"]*)?"><\/script>/, () => `<script>\n${script}\n</script>`);
+  .replace(/<script src="([\w-]+\.js)(?:\?[^"]*)?"><\/script>/g, (_, file) => `<script>\n${inlineScript(file)}\n</script>`);
 
 assert.ok(license && html.includes(license), "Expected the license in the standalone HTML");
 assert.ok(html.includes("<style>") && html.includes("<script>"), "Expected inline CSS and game script");
