@@ -23,11 +23,13 @@ if (!document.currentScript.src && location.protocol !== "file:") {
   document.getElementById("downloadGame").hidden = false;
 }
 
-const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
+// Keep the narrower touch playfield. Resizing only changes the display scale.
+const WIDTH = window.matchMedia("(pointer: coarse)").matches ? HEIGHT * 2 / 3 : canvas.width;
 const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
 const TAU = Math.PI * 2;
 
+shell.style.setProperty("--field-ratio", `${WIDTH} / ${HEIGHT}`);
 canvas.width = WIDTH * DPR;
 canvas.height = HEIGHT * DPR;
 canvas.style.width = "100%";

@@ -34,9 +34,9 @@ button {
 
 .game-shell {
   position: relative;
-  width: min(100vw, 100vh * 2 / 3, 680px);
-  width: min(100vw, 100dvh * 2 / 3, 680px);
-  aspect-ratio: 2 / 3;
+  width: min(100vw, 100vh * var(--field-ratio));
+  width: min(100vw, 100dvh * var(--field-ratio));
+  aspect-ratio: var(--field-ratio);
   container-type: inline-size;
   overflow: hidden;
   background: #0b0d0f;
