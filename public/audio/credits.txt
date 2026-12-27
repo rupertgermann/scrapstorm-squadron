@@ -1,0 +1,25 @@
+Scrapstorm Squadron audio
+
+Generated locally with Remiqora
+  YuE2 Q8 instrumental: flight.mp3 and battle.mp3
+  Stable Audio 3 small-sfx: cannon shot and heavy bomb
+  Stable Audio 3 small-sfx-base: turbine loop
+
+Kenney sound effects (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Digital Audio, https://kenney.nl/assets/digital-audio
+  powerUp5 (pickup), zapThreeToneUp (boss warning)
+
+Sci-Fi Sounds, https://kenney.nl/assets/sci-fi-sounds
+  laserSmall_000 (cannon layer), laserSmall_003 (enemy fire)
+  laserLarge_003 (laser), forceField_002 (shield)
+  thrusterFire_004 and laserRetro_001 (rocket launch)
+  explosionCrunch_000 (explosion), explosionCrunch_003 (bomb layer)
+  impactMetal_002 (hull layer)
+
+Impact Sounds, https://kenney.nl/assets/impact-sounds
+  impactMetal_light_001 (weapon hit), impactPlate_medium_001 (hull)
+
+The game uses edited excerpts. Effects were trimmed, filtered, mixed
+and converted to mono. The engine and music use crossfaded loops.
