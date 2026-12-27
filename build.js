@@ -6,6 +6,7 @@ const path = require("node:path");
 
 const read = (file, encoding = "utf8") => fs.readFileSync(path.join(__dirname, "public", file), encoding);
 const dist = path.join(__dirname, "dist");
+const license = fs.readFileSync(path.join(__dirname, "LICENSE"), "utf8").trim();
 
 // Embed only the PNGs the renderer loads, leaving the original chroma-key atlas out.
 const script = read("game.js")
@@ -13,11 +14,13 @@ const script = read("game.js")
   .replace(/<\/script/gi, "<\\/script");
 
 const html = read("index.html")
+  .replace(/(?=<html\b)/, () => `<!--\nScrapstorm Squadron\n\n${license}\n-->\n`)
   .replace(/<link rel="stylesheet" href="styles\.css(?:\?[^"]*)?"\s*\/>/, () => `<style>\n${read("styles.css")}\n</style>`)
   .replace(/<script src="game\.js(?:\?[^"]*)?"><\/script>/, () => `<script>\n${script}\n</script>`);
 
-// Missing art would silently switch the game to its procedural fallback.
+assert.ok(license && html.includes(license), "Expected the license in the standalone HTML");
 assert.ok(html.includes("<style>") && html.includes("<script>"), "Expected inline CSS and game script");
+// Missing art would silently switch the game to its procedural fallback.
 assert.equal(html.match(/loadGameImage\("data:image\/png;base64,/g)?.length, 2, "Expected the sprite atlas and battlefield");
 assert.ok(!/<script[^>]+src=|<link rel="stylesheet"|["']assets\//i.test(html), "Found an external game resource");
 
