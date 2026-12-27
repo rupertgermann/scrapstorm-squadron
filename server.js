@@ -51,15 +51,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  let url;
+  let filePath;
   try {
-    url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    filePath = resolvePublicPath(url.pathname);
   } catch {
     send(res, 400, "Bad Request");
     return;
   }
 
-  const filePath = resolvePublicPath(url.pathname);
   if (!filePath) {
     send(res, 403, "Forbidden");
     return;

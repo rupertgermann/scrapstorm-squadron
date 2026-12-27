@@ -36,13 +36,7 @@ ctx.scale(DPR, DPR);
 ctx.imageSmoothingEnabled = false;
 
 const keys = new Set();
-const pointer = {
-  active: false,
-  x: WIDTH / 2,
-  y: HEIGHT - 120,
-  shellX: 0,
-  shellY: 0
-};
+const pointer = { id: null, x: WIDTH / 2, y: HEIGHT - 120 };
 
 function loadGameImage(src) {
   const image = typeof Image === "undefined" ? null : new Image();
@@ -50,6 +44,8 @@ function loadGameImage(src) {
   if (image) {
     image.onload = () => {
       asset.loaded = true;
+      updateGraphicsStatus();
+      if (game.state !== "playing") draw();
     };
     image.src = src;
   }
@@ -231,7 +227,6 @@ const currentDifficulty = () => 0.62 + earlyEase() * 0.38 + Math.max(0, game.zon
 const game = {
   state: "menu",
   time: 0,
-  last: 0,
   score: 0,
   distance: 0,
   zone: 1,
@@ -290,9 +285,9 @@ const floatText = [];
 const wrecks = [];
 
 function resetGame() {
+  clearInput();
   game.state = "playing";
   game.time = 0;
-  game.last = performance.now();
   game.score = 0;
   game.distance = 0;
   game.zone = 1;
@@ -305,6 +300,8 @@ function resetGame() {
   game.bossTimer = 36;
   game.bossActive = false;
   game.bossWarning = 0;
+  game.rumbleTimer = 0;
+  game.enemyShotCooldown = 0;
   game.messageTimer = 2.1;
   game.message = "SCRAMBLE";
   player.x = WIDTH / 2;
@@ -340,27 +337,37 @@ function resetGame() {
   }
   updateHud();
   playSound("start");
+  startLoop();
 }
 
 function endGame() {
+  clearInput();
   game.state = "gameover";
   gameOverModal.classList.add("active");
   finalScore.textContent = padScore(game.score);
+  restartButton.focus();
+  player.afterburner = 0;
+  game.bossWarning = 0;
+  game.rumbleTimer = 0;
+  game.messageTimer = 0;
   game.shake = 1.2;
   game.flash = 0.28;
   burst(player.x, player.y, "#f05b38", 70, 260);
   playSound("playerBoom");
 }
 
-function setPaused(force) {
+function setPaused(paused = game.state === "playing") {
   if (game.state !== "playing" && game.state !== "paused") return;
-  if (typeof force === "boolean") {
-    game.state = force ? "paused" : "playing";
+  game.state = paused ? "paused" : "playing";
+  pauseButton.textContent = paused ? "GO" : "II";
+  updateHud();
+  if (paused) {
+    clearInput();
+    cancelAnimationFrame(frameId);
+    draw();
   } else {
-    game.state = game.state === "playing" ? "paused" : "playing";
+    startLoop();
   }
-  pauseButton.textContent = game.state === "paused" ? "GO" : "II";
-  if (game.state === "playing") game.last = performance.now();
 }
 
 function startAudio() {
@@ -472,7 +479,8 @@ function updateMusic() {
   if (!game.audio || game.muted || game.state !== "playing") return;
   const now = game.audio.currentTime;
   const beat = game.bossActive ? 0.22 : 0.3;
-  while (game.nextBeat < now + 0.12) {
+  game.nextBeat = Math.max(game.nextBeat, now);
+  if (game.nextBeat < now + 0.12) {
     playMusicPulse(game.nextBeat);
     game.nextBeat += beat;
   }
@@ -777,7 +785,7 @@ function firePlayer(dt) {
 }
 
 function addBullet(x, y, vx, vy, damage, radius, color, type) {
-  bullets.push({ x, y, vx, vy, damage, radius, color, type, life: 1.8, t: 0 });
+  bullets.push({ x, y, vx, vy, damage, radius, color, type, life: 1.8 });
 }
 
 function enemyFire(enemy) {
@@ -849,8 +857,7 @@ function addEnemyBullet(x, y, angle, speed, radius, color) {
     vy: Math.sin(angle) * speed,
     radius,
     color,
-    life: 6,
-    t: 0
+    life: 6
   });
 }
 
@@ -863,7 +870,12 @@ function useBomb() {
 
   for (const bullet of enemyBullets) bullet.dead = true;
   for (const enemy of enemies) {
+    if (enemy.dead) continue;
     enemy.hp -= enemy.type === "boss" ? 180 : 999;
+    if (enemy.hp <= 0) {
+      killEnemy(enemy);
+      continue;
+    }
     enemy.flash = 0.2;
     burst(enemy.x, enemy.y, "#ffd066", enemy.type === "boss" ? 26 : 18, 230);
   }
@@ -915,15 +927,20 @@ function damagePlayer(amount, x, y) {
 }
 
 function update(dt) {
-  if (game.state !== "playing") return;
+  if (game.state !== "playing" && game.state !== "gameover") return;
+  game.shake = Math.max(0, game.shake - dt * 1.8);
+  game.flash = Math.max(0, game.flash - dt * 1.9);
+  if (game.state === "gameover") {
+    updateEffects(dt);
+    cleanup();
+    return;
+  }
   game.time += dt;
   game.distance += dt * 76;
   game.scroll += dt * (126 + game.zone * 8);
   game.zone = Math.max(1, Math.floor(game.distance / 1350) + 1);
   game.spawnTimer -= dt;
   game.bossTimer -= dt;
-  game.shake = Math.max(0, game.shake - dt * 1.8);
-  game.flash = Math.max(0, game.flash - dt * 1.9);
   game.bossWarning = Math.max(0, game.bossWarning - dt);
   game.enemyShotCooldown = Math.max(0, game.enemyShotCooldown - dt);
   game.rumbleTimer = Math.max(0, game.rumbleTimer - dt);
@@ -970,7 +987,7 @@ function updatePlayer(dt) {
   if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
 
-  if (pointer.active) {
+  if (pointer.id !== null) {
     const ease = 1 - Math.pow(0.001, dt);
     player.x += (pointer.x - player.x) * ease;
     player.y += (pointer.y - player.y) * ease;
@@ -989,7 +1006,6 @@ function updatePlayer(dt) {
 
 function updateBullets(dt) {
   for (const bullet of bullets) {
-    bullet.t += dt;
     bullet.life -= dt;
     bullet.x += bullet.vx * dt;
     bullet.y += bullet.vy * dt;
@@ -1014,7 +1030,6 @@ function updateBullets(dt) {
   }
 
   for (const bullet of enemyBullets) {
-    bullet.t += dt;
     bullet.life -= dt;
     bullet.x += bullet.vx * dt;
     bullet.y += bullet.vy * dt;
@@ -1042,6 +1057,7 @@ function nearestEnemy(x, y, range) {
 
 function updateEnemies(dt) {
   for (const enemy of enemies) {
+    if (enemy.dead) continue;
     enemy.t += dt;
     enemy.flash = Math.max(0, enemy.flash - dt * 4);
     enemy.fireTimer -= dt;
@@ -1052,7 +1068,9 @@ function updateEnemies(dt) {
     } else if (enemy.type === "ace") {
       enemy.x += enemy.vx * dt;
       enemy.y += (enemy.vy + Math.sin(enemy.t * 5) * 26) * dt;
-      if (enemy.x < 35 || enemy.x > WIDTH - 35) enemy.vx *= -1;
+      if ((enemy.x < 35 && enemy.vx < 0) || (enemy.x > WIDTH - 35 && enemy.vx > 0)) {
+        enemy.vx *= -1;
+      }
     } else if (enemy.type === "boss") {
       enemy.y += enemy.vy * dt;
       const targetY = enemy.bossKind === "carrier" ? 112 : 92;
@@ -1101,10 +1119,7 @@ function updatePickups(dt) {
 }
 
 function updateEffects(dt) {
-  for (const item of explosions) {
-    item.life -= dt;
-    item.t += dt;
-  }
+  for (const item of explosions) item.life -= dt;
   for (const item of particles) {
     item.life -= dt;
     item.x += item.vx * dt;
@@ -1159,6 +1174,7 @@ function collisions() {
     if (dist2(bullet, player) <= reach * reach) {
       bullet.dead = true;
       damagePlayer(14, bullet.x, bullet.y);
+      if (game.state === "gameover") return;
     }
   }
 
@@ -1169,6 +1185,7 @@ function collisions() {
       enemy.hp = 0;
       killEnemy(enemy);
       damagePlayer(enemy.type === "heavy" ? 28 : 18, enemy.x, enemy.y);
+      if (game.state === "gameover") return;
     }
   }
 
@@ -1259,7 +1276,7 @@ function burst(x, y, color, count, speed) {
       color: chance(0.25) ? "#ffd982" : color
     });
   }
-  explosions.push({ x, y, life: 0.5, t: 0, color });
+  explosions.push({ x, y, life: 0.5, color });
 }
 
 function spark(x, y, color, life) {
@@ -1294,21 +1311,31 @@ function removeDead(list) {
   }
 }
 
-function updateHud() {
-  scoreValue.textContent = padScore(game.score);
-  zoneValue.textContent = String(game.zone).padStart(2, "0");
-  hullBar.style.width = `${clamp(player.hp / player.maxHp * 100, 0, 100)}%`;
-  shieldBar.style.width = `${clamp(player.shield / player.maxShield * 100, 0, 100)}%`;
-  canvas.dataset.state = game.state;
-  canvas.dataset.zone = String(game.zone);
-  canvas.dataset.shield = String(Math.round(player.shield));
-  canvas.dataset.boss = enemies.find(enemy => enemy.type === "boss" && !enemy.dead)?.bossKind || "";
+function updateGraphicsStatus() {
   canvas.dataset.graphics = [
     generatedGraphics.atlas.loaded ? "atlas" : "",
     generatedGraphics.battlefield.loaded ? "battlefield" : ""
   ].filter(Boolean).join(",");
-  bombButton.textContent = player.bombStock > 0 ? `B${player.bombStock}` : "B";
-  bombButton.disabled = player.bombStock <= 0 || game.state !== "playing";
+}
+
+function setIfChanged(target, key, value) {
+  if (target[key] !== value) target[key] = value;
+}
+
+let lastBadges = "";
+
+function updateHud() {
+  setIfChanged(scoreValue, "textContent", padScore(game.score));
+  setIfChanged(zoneValue, "textContent", String(game.zone).padStart(2, "0"));
+  setIfChanged(hullBar.style, "width", `${clamp(player.hp / player.maxHp * 100, 0, 100)}%`);
+  setIfChanged(shieldBar.style, "width", `${clamp(player.shield / player.maxShield * 100, 0, 100)}%`);
+  setIfChanged(canvas.dataset, "state", game.state);
+  setIfChanged(canvas.dataset, "zone", String(game.zone));
+  setIfChanged(canvas.dataset, "shield", String(Math.round(player.shield)));
+  const boss = enemies.find(enemy => enemy.type === "boss" && !enemy.dead);
+  setIfChanged(canvas.dataset, "boss", boss?.bossKind || "");
+  setIfChanged(bombButton, "textContent", player.bombStock > 0 ? `B${player.bombStock}` : "B");
+  setIfChanged(bombButton, "disabled", player.bombStock <= 0 || game.state !== "playing");
 
   const active = [];
   if (player.weaponLevel > 1) active.push(`LV${player.weaponLevel}`);
@@ -1319,7 +1346,11 @@ function updateHud() {
   if (player.magnetTimer > 0) active.push(`MAG ${Math.ceil(player.magnetTimer)}`);
   if (player.scoreTimer > 0) active.push("X2");
   if (game.combo > 1.08) active.push(`X${game.combo.toFixed(1)}`);
-  badges.innerHTML = active.map(text => `<span class="badge">${text}</span>`).join("");
+  const labels = active.join("|");
+  if (labels !== lastBadges) {
+    badges.innerHTML = active.map(text => `<span class="badge">${text}</span>`).join("");
+    lastBadges = labels;
+  }
 }
 
 function draw() {
@@ -1494,6 +1525,7 @@ function drawTrenches() {
 }
 
 function drawPlayer() {
+  if (game.state === "gameover") return;
   const flicker = player.invulnerable > 0 && Math.floor(game.time * 18) % 2 === 0;
   if (flicker) return;
   ctx.save();
@@ -1503,7 +1535,7 @@ function drawPlayer() {
   ctx.restore();
 
   const tilt = clamp(
-    pointer.active
+    pointer.id !== null
       ? (pointer.x - player.x) / 120
       : ((keys.has("ArrowRight") || keys.has("KeyD")) - (keys.has("ArrowLeft") || keys.has("KeyA"))) * 0.16,
     -0.22,
@@ -1906,45 +1938,69 @@ function drawSprite(name, palette, x, y, scale) {
   }
 }
 
-function pointerToCanvas(event) {
+function updatePointer(event) {
   const rect = canvas.getBoundingClientRect();
-  return {
-    x: (event.clientX - rect.left) / rect.width * WIDTH,
-    y: (event.clientY - rect.top) / rect.height * HEIGHT,
-    shellX: event.clientX - shell.getBoundingClientRect().left,
-    shellY: event.clientY - shell.getBoundingClientRect().top
-  };
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  pointer.x = x / rect.width * WIDTH;
+  pointer.y = y / rect.height * HEIGHT;
+  touchReticle.style.left = `${x}px`;
+  touchReticle.style.top = `${y}px`;
 }
 
-function updatePointer(event, active) {
-  const pos = pointerToCanvas(event);
-  pointer.active = active;
-  pointer.x = pos.x;
-  pointer.y = pos.y;
-  pointer.shellX = pos.shellX;
-  pointer.shellY = pos.shellY;
-  touchReticle.style.left = `${pos.shellX}px`;
-  touchReticle.style.top = `${pos.shellY}px`;
-  touchReticle.classList.toggle("active", active);
+function stopSteering() {
+  if (pointer.id !== null && canvas.hasPointerCapture(pointer.id)) {
+    canvas.releasePointerCapture(pointer.id);
+  }
+  pointer.id = null;
+  touchReticle.classList.remove("active");
+}
+
+function clearInput() {
+  keys.clear();
+  stopSteering();
+}
+
+// Keep combat at 60 steps per second regardless of the display refresh rate.
+const tickAt = ms => Math.floor(ms * 60 / 1000);
+let lastTick;
+let frameId;
+
+function startLoop() {
+  cancelAnimationFrame(frameId);
+  lastTick = tickAt(performance.now());
+  frameId = requestAnimationFrame(frame);
 }
 
 function frame(now) {
-  const dt = Math.min(0.033, Math.max(0, (now - game.last) / 1000 || 0));
-  game.last = now;
-  update(dt);
-  draw();
-  requestAnimationFrame(frame);
+  const tick = tickAt(now);
+  // Catch up at most 100 ms after a stall.
+  const steps = Math.min(tick - lastTick, 6);
+  if (steps > 0) {
+    lastTick = tick;
+    for (let i = 0; i < steps; i++) update(1 / 60);
+    draw();
+  }
+  if (game.state === "playing" || game.shake || game.flash ||
+      explosions.length || particles.length || floatText.length || wrecks.length) {
+    frameId = requestAnimationFrame(frame);
+  }
 }
 
 window.addEventListener("keydown", event => {
   if (event.target instanceof HTMLAnchorElement) return;
-  keys.add(event.code);
+  if (event.target instanceof HTMLButtonElement && (event.code === "Space" || event.code === "Enter")) {
+    if (event.repeat) event.preventDefault();
+    return;
+  }
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) {
     event.preventDefault();
   }
+  if (event.repeat) return;
+  if (game.state === "playing") keys.add(event.code);
   if (event.code === "KeyP" || event.code === "Escape") setPaused();
   if (event.code === "KeyB" || event.code === "KeyX" || event.code === "Space") useBomb();
-  if (event.code === "Enter" && game.state !== "playing") {
+  if (event.code === "Enter" && (game.state === "menu" || game.state === "gameover")) {
     startAudio();
     resetGame();
   }
@@ -1955,24 +2011,23 @@ window.addEventListener("keyup", event => {
 });
 
 canvas.addEventListener("pointerdown", event => {
+  if (game.state !== "playing" || pointer.id !== null) return;
   startAudio();
+  pointer.id = event.pointerId;
   canvas.setPointerCapture(event.pointerId);
-  if (game.state === "menu") resetGame();
-  if (game.state === "gameover") resetGame();
-  updatePointer(event, true);
+  updatePointer(event);
+  touchReticle.classList.add("active");
 });
 
 canvas.addEventListener("pointermove", event => {
-  if (pointer.active) updatePointer(event, true);
+  if (event.pointerId === pointer.id) updatePointer(event);
 });
 
-canvas.addEventListener("pointerup", event => {
-  updatePointer(event, false);
-});
-
-canvas.addEventListener("pointercancel", event => {
-  updatePointer(event, false);
-});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  canvas.addEventListener(name, event => {
+    if (event.pointerId === pointer.id) stopSteering();
+  });
+}
 
 startButton.addEventListener("click", () => {
   startAudio();
@@ -1992,6 +2047,7 @@ pauseButton.addEventListener("click", () => {
 muteButton.addEventListener("click", () => {
   game.muted = !game.muted;
   muteButton.textContent = game.muted ? "OFF" : "SND";
+  if (!game.muted) startAudio();
   if (game.master && game.audio) {
     game.master.gain.setTargetAtTime(game.muted ? 0 : 0.28, game.audio.currentTime, 0.02);
   }
@@ -2017,8 +2073,6 @@ window.addEventListener("blur", () => {
   if (game.state === "playing") setPaused(true);
 });
 
+updateGraphicsStatus();
 updateHud();
-requestAnimationFrame(time => {
-  game.last = time;
-  frame(time);
-});
+frameId = requestAnimationFrame(draw);

@@ -23,7 +23,7 @@ To make your own copy from this repository, follow the [build instructions](#bui
 | Pause or resume | P or Esc | II or GO |
 | Toggle music and sound effects | | SND or OFF |
 
-The game pauses when the window loses focus.
+The game pauses and clears held controls when the window loses focus. Press P or Esc to resume. When a button has keyboard focus, Enter and Space activate that button.
 
 <p>
   <a href="https://rupertgermann.github.io/scrapstorm-squadron/"><img src="screens/title.jpg" alt="The title screen with Launch and Download HTML" width="49%"></a>
@@ -36,7 +36,7 @@ Your shield recharges over time. Once it runs out, hits damage your hull. Collec
 
 Destroy enemies in quick succession to build a score multiplier. The zone advances as you fly. The three bosses are the Ironclad Ace, Cinder Gunship and Mule Carrier. Defeating one refills your shield and gives you another bomb, up to three.
 
-The badges at the bottom of the screen show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
+The badges show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). Look along the bottom of the battlefield or to its left on short, wide screens. `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
 
 <details>
 <summary>Zone 4 and the end of a flight</summary>
@@ -55,6 +55,8 @@ Use Node.js 18 or newer. There are no packages to install.
 npm run check
 npm run build
 ```
+
+`npm run check` checks JavaScript syntax and runs the [gameplay tests](test/game.test.js). The tests cover bomb kills, pausing, ace fighters, laser damage at different display rates and final scores.
 
 Open `dist/index.html` directly in a browser. This is the same file the [Pages workflow](.github/workflows/pages.yml) publishes. Each build replaces it, so edit the files in [public/](public/) and rebuild after changes.
 
