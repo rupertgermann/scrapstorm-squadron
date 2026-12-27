@@ -69,6 +69,16 @@ Run `npm run dev` and open [the local game](http://127.0.0.1:3500/). The server 
 
 Both options also work on the built HTML file. During play, the canvas exposes `data-state`, `data-zone`, `data-shield`, `data-boss` and `data-graphics`. Look for `data-graphics="atlas,battlefield"` after launch to confirm that both images loaded.
 
+### Local checks before pushing
+
+Install the [pre-push hook](.githooks/pre-push) once per clone. If you already have a pre-push hook, combine the two before installing.
+
+```sh
+install -m 755 .githooks/pre-push "$(git rev-parse --git-path hooks/pre-push)"
+```
+
+For each branch you push, the hook runs `npm run check` and `npm run build` on a temporary copy of the commit. A failure stops the push. Uncommitted changes and your local `dist/` stay untouched.
+
 ### Graphics
 
 The art in [public/assets/](public/assets/) was generated with `gpt-image-2`. The renderer uses `generated-battlefield.png` for the scrolling background and `generated-sprite-atlas-alpha.png` for the aircraft, tanks, pickups and effects. If either image fails to load, [the renderer](public/game.js) draws a fallback. The original chroma-key atlas, `generated-sprite-atlas.png`, stays out of the build.
@@ -77,7 +87,7 @@ The art in [public/assets/](public/assets/) was generated with `gpt-image-2`. Th
 
 For the first deployment, open [Settings → Pages](https://github.com/rupertgermann/scrapstorm-squadron/settings/pages) and select **GitHub Actions** as the [publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow).
 
-Pull requests to `main` run the syntax checks and build. A push to `main` runs the same checks and publishes [the game](https://rupertgermann.github.io/scrapstorm-squadron/) if they pass. Pages serves `index.html` and `social.jpg` for link previews. Only the HTML file is needed to play.
+Pull requests skip GitHub Actions. Each push to `main` runs the checks, builds the game and deploys it to [GitHub Pages](https://rupertgermann.github.io/scrapstorm-squadron/) in one job. A failed check or build stops publication. Pages serves `index.html` and `social.jpg` for link previews. Only the HTML file is needed to play.
 
 To publish again, run **Deploy game to GitHub Pages** on `main` in [Actions](https://github.com/rupertgermann/scrapstorm-squadron/actions/workflows/pages.yml).
 
