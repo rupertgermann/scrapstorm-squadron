@@ -5,7 +5,8 @@ const { readFileSync } = require("node:fs");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = readFileSync(require.resolve("../public/game.js"), "utf8");
+const source = ["industry", "boss", "game"]
+  .map(name => readFileSync(require.resolve(`../public/${name}.js`), "utf8")).join("\n");
 
 // Each flight gets its own game script and clock. Skip painting the canvas.
 function launch(level, touch = false) {
@@ -90,36 +91,99 @@ test("a piercing laser hits each target exactly once at different display rates"
   }
 });
 
-test("heavies and tanks survive the top edge before they can trade fire", () => {
-  for (const type of ["heavy", "tank"]) {
+test("large enemies survive the top edge before they can trade fire", () => {
+  for (const [type, start] of [["heavy", 64], ["tank", 64], ["hauler", 110]]) {
     const flight = launch();
     const enemy = flight.spawnEnemy(type, 240, -1, { fireTimer: 0 });
     flight.addBullet(240, 0, 0, 0, 10, 4, "blue", "laser");
-    for (const y of [-1, 32, 63]) {
+    for (const y of [-1, 32, start - 1]) {
       enemy.y = y;
       flight.bullets[0].y = y;
       flight.updateEnemies(0);
       flight.collisions();
-      assert.equal(flight.nearestEnemy(240, 15, 100), null);
+      assert.equal(flight.nearestEnemy(240, y, 100), null);
       assert.equal(enemy.hp, enemy.maxHp);
       assert.equal(flight.enemyBullets.length, 0);
     }
 
-    enemy.y = 64;
+    enemy.y = start;
+    flight.bullets[0].y = enemy.y;
     flight.updateEnemies(0);
     flight.collisions();
-    assert.equal(flight.nearestEnemy(240, 15, 100), enemy);
+    assert.equal(flight.nearestEnemy(240, enemy.y, 100), enemy);
     assert.equal(enemy.hp, enemy.maxHp - 10);
     assert.ok(flight.enemyBullets.length > 0);
   }
 });
 
-test("bosses cannot fire, take damage or attract rockets until they fly into position", () => {
-  for (const zone of [1, 2, 3]) {
+test("destroying a hauler releases two live darts and just one power cell", () => {
+  for (const weapon of ["bomb", "rocket"]) {
     const flight = launch();
-    flight.game.zone = zone;
+    flight.spawnEnemy("hauler", 240, 200);
+    if (weapon === "bomb") flight.useBomb();
+    else flight.addBullet(240, 200, 0, 0, 35, 6, "red", "rocket");
+    flight.collisions();
+    flight.cleanup();
+    assert.deepEqual(Array.from(flight.enemies, e => e.type), ["dart", "dart"]);
+    for (let i = 0; i < 30; i++) flight.updateEnemies(1 / 60);
+    for (const dart of flight.enemies) {
+      flight.addBullet(dart.x, dart.y, 0, 0, 10, 3, "blue", "slug");
+    }
+    flight.collisions();
+    assert.equal(flight.game.kills, 3);
+    assert.deepEqual(Array.from(flight.pickups, p => p.kind), ["overdrive"]);
+  }
+});
+
+test("Overdrive triples points, chains twice and expires after five seconds of play", () => {
+  const flight = launch();
+  const { player, game } = flight;
+  game.spawnTimer = 10;
+  flight.dropPickup(player, "overdrive");
+  flight.collisions();
+  flight.applyPowerup("score");
+  flight.addScore(100, player.x, player.y);
+  assert.equal(game.score, 300);
+  const targets = [60, 140, 220, 300].map(x => flight.spawnEnemy("dart", x, 200, { vx: 0 }));
+  flight.addBullet(60, 200, 0, 0, 10, 3, "blue", "slug");
+  flight.collisions();
+  assert.deepEqual(targets.map(e => e.dead), [true, true, true, false]);
+  flight.setPaused(true);
+  flight.update(6);
+  assert.equal(player.overdrive, 5);
+  flight.setPaused(false);
+  for (let i = 0; i < 299; i++) flight.update(1 / 60);
+  assert.ok(player.overdrive > 0);
+  flight.update(2 / 60);
+  assert.equal(player.overdrive, 0);
+  flight.applyPowerup("overdrive");
+  flight.resetGame();
+  assert.equal(player.overdrive, 0);
+  assert.equal(game.kills, 0);
+});
+
+test("one hauler and one difficulty-scaled drone rush precede each boss", () => {
+  for (const [level, count] of [["easy", 6], ["normal", 8], ["hard", 10]]) {
+    const { game, enemies, updateWaves } = launch(level, true);
+    game.bossTimer = 12;
+    updateWaves(1 / 60);
+    assert.equal(enemies.filter(e => e.type === "hauler").length, 1);
+    game.bossTimer = 6;
+    for (let i = 0; i < 359; i++) updateWaves(1 / 60);
+    assert.equal(enemies.filter(e => e.type === "dart").length, count);
+    assert.ok(!game.bossActive);
+    updateWaves(2 / 60);
+    assert.ok(game.bossActive);
+  }
+});
+
+test("bosses cannot fire, take damage or attract rockets until they fly into position", () => {
+  for (const [index, kind] of ["dreadnought", "gunship", "carrier"].entries()) {
+    const flight = launch();
+    flight.game.bosses = index;
     flight.spawnBoss();
     const [boss] = flight.enemies;
+    assert.equal(boss.bossKind, kind);
     for (let i = 0; i < 360 && boss.y < 0; i++) flight.updateEnemies(1 / 60);
     assert.ok(boss.y >= 0);
     assert.equal(boss.volley, 0);
@@ -136,6 +200,36 @@ test("bosses cannot fire, take damage or attract rockets until they fly into pos
     flight.splashDamage(boss.x, boss.y, 70, 26);
     assert.equal(boss.hp, boss.maxHp - 26);
   }
+});
+
+test("each damaged boss locks its guns and fires along the warned paths even if the jet moves", () => {
+  for (const [bossKind, count] of [["dreadnought", 3], ["gunship", 4], ["carrier", 6]]) {
+    const { spawnEnemy, updateEnemies, enemyBullets, player } = launch();
+    const boss = spawnEnemy("boss", 270, 160, { bossKind, vy: 0, hp: 100, maxHp: 200, fireTimer: 0 });
+    updateEnemies(0);
+    const { x, y, warning } = boss;
+    assert.equal(warning.length, count);
+    player.x = 45;
+    updateEnemies(0.9);
+    assert.deepEqual([boss.x, boss.y], [x, y]);
+    assert.equal(enemyBullets.length, 0);
+    updateEnemies(0.2);
+    for (const lane of warning) {
+      assert.ok(enemyBullets.some(b => b.x === lane.x && b.y === lane.y &&
+        Math.abs(Math.atan2(b.vy, b.vx) - lane.angle) < 1e-8));
+    }
+  }
+});
+
+test("destroying a boss during its warning cancels the salvo", () => {
+  const flight = launch();
+  const boss = flight.spawnEnemy("boss", 240, 160, { hp: 100, maxHp: 200, fireTimer: 0 });
+  flight.updateEnemies(0);
+  assert.ok(boss.warning);
+  flight.useBomb();
+  flight.updateEnemies(1.2);
+  assert.equal(flight.game.bosses, 1);
+  assert.equal(flight.enemyBullets.length, 0);
 });
 
 test("defeating a boss drops one pickup and restores a bomb without refilling the shield", () => {

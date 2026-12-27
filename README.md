@@ -1,6 +1,6 @@
 # Scrapstorm Squadron
 
-Fly a fighter jet through waves of scouts, bombers and tanks in this vertical arcade shooter. Your guns fire automatically. Steer between volleys, pick up wingmen and save a bomb for the next boss.
+Fly a fighter jet over scrapyards, smelters and freight trains in this vertical arcade shooter. Your guns fire automatically. Dodge incoming fire, shoot the power cells off scrap haulers and save a bomb for the next boss.
 
 **[Play Scrapstorm Squadron on GitHub Pages](https://rupertgermann.github.io/scrapstorm-squadron/)** · [Play offline](#play-offline) · [Controls](#controls) · [Build](#build) · [Support](#support) · [License](#license)
 
@@ -44,7 +44,19 @@ Pick a difficulty before launch. The Rearm screen keeps your selection and lets 
 
 Avoid hits to give your shield time to recharge. Shield pickups restore 40 points and repair kits restore 22 hull points. A bomb clears incoming fire and damages enemies in play. Wait for the boss's blue shield to disappear before bombing it.
 
-Destroy enemies in quick succession to build a score multiplier. The zone advances as you fly. The three bosses are the Ironclad Ace, Cinder Gunship and Mule Carrier. Each drops one power-up and restores one bomb, up to three. A laser bolt can pierce several enemies and hits each one once.
+Watch for diving drones over **Breaker Yard**, escorted bombers over **Smelter Row** and tanks on the tracks along **Freight Line**. Keep an eye on both flanks when scouts cross the runway. A laser bolt can pierce several enemies and hits each one once.
+
+Shoot down a hauler with a yellow lightning bolt to release its power cell. Two attack drones break away from the wreck. Grab the cell for five seconds of **Overdrive**. You get two extra guns, and a kill can send an electric arc through two nearby enemies. The gold ring around your jet counts down the remaining time. Overdrive triples points in place of `X2`. Quick kills build a separate combo.
+
+Another hauler arrives before each boss. Catch its cell on the way down to clear the drone rush, or slip through the gap between the two flights. Easy sends six drones, Normal sends eight and Hard sends ten.
+
+The bosses take turns. At half armor, each boss marks its next special attack with dashed lines. You have about a second to move. Each victory drops one power-up and restores one bomb, up to three.
+
+| Boss | How to dodge the special attack |
+| --- | --- |
+| Ironclad Ace | Move out of the three parallel lanes and wait for the slower second volley. |
+| Cinder Gunship | Watch where the wing cannons cross. The shots spread apart again below the crossing. |
+| Mule Carrier | Fly down the center between the two fans of shells. |
 
 The badges show the weapon level (`LV2` to `LV5`), rockets (`RKT`), wingmen (`WNG`) and time left on spread fire (`SPR`), lasers (`LSR`) and the pickup magnet (`MAG`). Look along the bottom of the battlefield or to its left on short, wide screens. `X2` doubles your score while the pickup lasts. A multiplier with a decimal point shows your current combo.
 
@@ -66,7 +78,7 @@ npm run check
 npm run build
 ```
 
-`npm run check` checks JavaScript syntax and runs the [gameplay tests](test/game.test.js). They cover combat, boss arrivals and rewards, difficulty, shield recharge, sound cues, pausing and final scores.
+`npm run check` checks JavaScript syntax and runs the [gameplay tests](test/game.test.js). They cover combat, hauler splits, Overdrive, drone rushes, boss attacks and rewards, difficulty, shield recharge, sound cues, pausing and final scores.
 
 Open `dist/index.html` directly in a browser. This is the same file the [Pages workflow](.github/workflows/pages.yml) publishes. Each build replaces it, so edit the files in [public/](public/) and rebuild after changes.
 
@@ -94,6 +106,8 @@ For each branch you push, the hook runs `npm run check` and `npm run build` on a
 ### Graphics
 
 The art in [public/assets/](public/assets/) was generated with `gpt-image-2`. The renderer uses `generated-battlefield.png` for the scrolling background and `generated-sprite-atlas-alpha.png` for the aircraft, tanks, pickups and effects. If either image fails to load, [the renderer](public/game.js) draws a fallback. The original chroma-key atlas, `generated-sprite-atlas.png`, stays out of the build.
+
+[`industry.js`](public/industry.js) draws the cranes, furnaces and trains on the canvas. [`boss.js`](public/boss.js) controls boss movement and uses the same firing angles for the warning lines and the actual shots.
 
 ## Publish to GitHub Pages
 

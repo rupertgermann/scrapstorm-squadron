@@ -16,6 +16,7 @@ const shieldBar = document.getElementById("shieldBar");
 const zoneValue = document.getElementById("zoneValue");
 const badges = document.getElementById("badges");
 const finalScore = document.getElementById("finalScore");
+const sortieStats = document.getElementById("sortieStats");
 const touchReticle = document.getElementById("touchReticle");
 
 // Only the hosted, single-file build can offer index.html as an offline copy.
@@ -105,6 +106,24 @@ const sprites = {
     ".cdc.",
     "..d.."
   ],
+  dart: [
+    "......f.f......",
+    ".....afefa.....",
+    "....aadddaa....",
+    ".aa.abcccba.aa.",
+    ".acaaedcdeaaea.",
+    "acbcabbdbbacbca",
+    "accdccaeaccdcca",
+    "abeebaeeeabeeba",
+    "aaacbbdfdbbcaaa",
+    "...accfffcca...",
+    "....aedecea....",
+    ".....abeba.....",
+    ".....accca.....",
+    "......aca......",
+    "......ada......",
+    ".......a......."
+  ],
   scout: [
     "...a...",
     "..aba..",
@@ -149,6 +168,10 @@ const sprites = {
 };
 
 const palettes = {
+  dart: {
+    a: "#171212", b: "#782316", c: "#e54a23",
+    d: "#ffc876", e: "#b9b8a7", f: "#ffffe4"
+  },
   player: {
     a: "#101318",
     b: "#435164",
@@ -204,6 +227,7 @@ const palettes = {
 };
 
 const POWERUPS = {
+  overdrive: { code: "OVERDRIVE", color: "#ffce55" },
   spread: { code: "SPR", color: "#f2c94c", palette: "redPower" },
   laser: { code: "LSR", color: "#59d6e5", palette: "bluePower" },
   rockets: { code: "RKT", color: "#ff7b50", palette: "redPower" },
@@ -214,6 +238,14 @@ const POWERUPS = {
   magnet: { code: "MAG", color: "#cc88ff", palette: "bluePower" },
   score: { code: "X2", color: "#fff0a8", palette: "power" }
 };
+const OVERDRIVE_SECONDS = 5;
+const ZONE_LENGTH = 1350;
+const DISTRICTS = [
+  { name: "BREAKER YARD", formation: "dive" },
+  { name: "SMELTER ROW", formation: "escort" },
+  { name: "FREIGHT LINE", formation: "rail" }
+];
+const districtIndex = () => (game.zone - 1) % DISTRICTS.length;
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const chance = value => Math.random() < value;
@@ -224,9 +256,9 @@ const dist2 = (a, b) => {
   return dx * dx + dy * dy;
 };
 const DIFFICULTIES = {
-  easy:   { damage: 0.75, shotSpeed: 0.85, waveInterval: 1.18, drops: 1.2, shieldDelay: 2 },
-  normal: { damage: 1,    shotSpeed: 1,    waveInterval: 1,    drops: 1,   shieldDelay: 3 },
-  hard:   { damage: 1.15, shotSpeed: 1.1,  waveInterval: 0.9,  drops: 0.8, shieldDelay: 4 }
+  easy:   { damage: 0.75, shotSpeed: 0.85, waveInterval: 1.18, drops: 1.2, shieldDelay: 2, rushRows: 3 },
+  normal: { damage: 1,    shotSpeed: 1,    waveInterval: 1,    drops: 1,   shieldDelay: 3, rushRows: 4 },
+  hard:   { damage: 1.15, shotSpeed: 1.1,  waveInterval: 0.9,  drops: 0.8, shieldDelay: 4, rushRows: 5 }
 };
 let difficulty = DIFFICULTIES.normal;
 const earlyEase = () => clamp(game.distance / 2600, 0, 1);
@@ -237,6 +269,10 @@ const game = {
   state: "menu",
   time: 0,
   score: 0,
+  kills: 0,
+  wave: 0,
+  bosses: 0,
+  approach: null,
   distance: 0,
   zone: 1,
   combo: 1,
@@ -275,6 +311,7 @@ const player = {
   bombStock: 1,
   magnetTimer: 0,
   scoreTimer: 0,
+  overdrive: 0,
   afterburner: 0
 };
 
@@ -286,6 +323,7 @@ const explosions = [];
 const particles = [];
 const floatText = [];
 const wrecks = [];
+const arcs = [];
 
 function resetGame() {
   clearInput();
@@ -299,6 +337,10 @@ function resetGame() {
   game.state = "playing";
   game.time = 0;
   game.score = 0;
+  game.kills = 0;
+  game.wave = 0;
+  game.bosses = 0;
+  game.approach = null;
   game.distance = 0;
   game.zone = 1;
   game.combo = 1;
@@ -311,7 +353,7 @@ function resetGame() {
   game.bossActive = false;
   game.rumbleTimer = 0;
   game.messageTimer = 2.1;
-  game.message = "SCRAMBLE";
+  game.message = DISTRICTS[0].name;
   player.x = WIDTH / 2;
   player.y = HEIGHT - 96;
   player.hp = player.maxHp;
@@ -328,6 +370,7 @@ function resetGame() {
   player.bombStock = 1;
   player.magnetTimer = 0;
   player.scoreTimer = 0;
+  player.overdrive = 0;
   player.afterburner = 0;
   bullets.length = 0;
   enemyBullets.length = 0;
@@ -337,6 +380,7 @@ function resetGame() {
   particles.length = 0;
   floatText.length = 0;
   wrecks.length = 0;
+  arcs.length = 0;
   startModal.classList.remove("active");
   gameOverModal.classList.remove("active");
   shell.focus();
@@ -351,6 +395,7 @@ function endGame() {
   game.state = "gameover";
   gameOverModal.classList.add("active");
   finalScore.textContent = padScore(game.score);
+  sortieStats.textContent = `ZONE ${game.zone}  ·  KILLS ${game.kills}  ·  BOSSES DOWN ${game.bosses}`;
   restartButton.focus();
   player.afterburner = 0;
   game.rumbleTimer = 0;
@@ -496,7 +541,7 @@ function playSound(type) {
 }
 
 function addScore(value, x, y) {
-  const multiplier = player.scoreTimer > 0 ? 2 : 1;
+  const multiplier = player.overdrive > 0 ? 3 : player.scoreTimer > 0 ? 2 : 1;
   const comboValue = Math.floor(value * multiplier * game.combo);
   game.score += comboValue;
   game.combo = clamp(game.combo + 0.04, 1, 3.5);
@@ -535,6 +580,19 @@ function spawnEnemy(type, x, y, overrides = {}) {
       fireEvery: 1.42 + early * 0.38,
       sprite: "heavy",
       palette: "heavy"
+    },
+    hauler: {
+      hp: 48 + strength * 10,
+      speed: 73,
+      radius: 32,
+      score: 340,
+      fireEvery: 1.9
+    },
+    dart: {
+      hp: 7,
+      speed: 176 + combatZone() * 4,
+      radius: 11,
+      score: 45
     },
     ace: {
       hp: 24 + strength * 7,
@@ -578,7 +636,7 @@ function spawnEnemy(type, x, y, overrides = {}) {
     sprite: data.sprite,
     palette: data.palette,
     t: rand(0, TAU),
-    fireTimer: rand(0.35, data.fireEvery),
+    fireTimer: data.fireEvery ? rand(0.35, data.fireEvery) : Infinity,
     fireEvery: data.fireEvery,
     phase: rand(0, TAU),
     volley: 0,
@@ -593,30 +651,66 @@ function spawnEnemy(type, x, y, overrides = {}) {
   return enemy;
 }
 
-function spawnWave() {
-  if (game.bossActive) return;
-  const strength = enemyStrength();
-  const early = 1 - earlyEase();
-  const roll = Math.random();
-  const side = chance(0.5) ? -1 : 1;
-  const x = rand(60, WIDTH - 60);
-  const scoutOnly = game.zone === 1 && game.distance < 1450;
+function spawnHauler() {
+  const x = WIDTH / 2 + (chance(0.5) ? 76 : -76);
+  spawnEnemy("hauler", x, -60, { vx: (WIDTH / 2 - x) * 0.28, tilt: 0 });
+}
 
-  if (scoutOnly || roll < 0.48 - early * 0.08) {
-    const count = Math.floor(rand(2, scoutOnly ? 3.25 : 4 + strength));
-    for (let i = 0; i < count; i += 1) {
-      spawnEnemy("scout", x + (i - count / 2) * 34, -35 - i * 28, {
-        vx: side * rand(12, scoutOnly ? 28 : 44),
-        phase: i * 0.8
+function nextFormation() {
+  const opening = ["wedge", "cross", "ace", "hauler"];
+  if (game.wave < opening.length) return opening[game.wave];
+  if (game.wave % 5 === 1) return DISTRICTS[districtIndex()].formation;
+  const formations = ["wedge", "cross", "heavy", "ace", "tank"];
+  return formations[Math.floor(Math.random() * formations.length)];
+}
+
+function spawnWave() {
+  const strength = enemyStrength();
+  const side = chance(0.5) ? -1 : 1;
+  const formation = nextFormation();
+  game.wave += 1;
+  if (formation === "hauler") {
+    spawnHauler();
+  } else if (formation === "dive") {
+    const start = side > 0 ? 50 : WIDTH - 50;
+    for (let i = 0; i < 4; i++) {
+      spawnEnemy("dart", start, -40 - i * 64, { vx: side * 85 });
+    }
+  } else if (formation === "escort") {
+    const x = rand(140, WIDTH - 140);
+    for (const i of [-1, 0, 1]) {
+      spawnEnemy(i ? "scout" : "heavy", x + i * 65, i ? -48 : -108, {
+        vx: side * 14, vy: 76, t: 0, phase: 0, fireTimer: i ? 1.8 : 3
       });
     }
-  } else if (roll < 0.68) {
+  } else if (formation === "rail") {
+    spawnEnemy("tank", 46, -50, { vx: 0, vy: 84, tilt: 0, rail: true });
+    spawnEnemy("tank", WIDTH - 46, -135, { vx: 0, vy: 150, tilt: 0, rail: true });
+  } else if (formation === "wedge") {
+    const center = rand(150, WIDTH - 150);
+    const wings = game.zone > 1 && chance(0.55) ? 2 : 1;
+    for (let i = -wings; i <= wings; i++) {
+      spawnEnemy("scout", center + i * 57, -35 - Math.abs(i) * 42, {
+        vx: side * 12, phase: 0, t: 0, tilt: 0, fireTimer: 1.5 + Math.abs(i) * 0.7
+      });
+    }
+  } else if (formation === "cross") {
+    for (const dir of [-1, 1]) {
+      const start = dir > 0 ? 34 : WIDTH - 34;
+      const count = game.zone > 1 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        spawnEnemy("scout", start, -42 - i * 68 - (dir === side ? 54 : 0), {
+          vx: dir * 65, phase: 0, t: 0, tilt: -dir * 0.42, fireTimer: 1.7 + i * 0.7
+        });
+      }
+    }
+  } else if (formation === "heavy") {
     spawnEnemy("heavy", rand(80, WIDTH - 80), -50);
     if (chance(game.zone <= 1 ? 0.18 : 0.45)) {
       spawnEnemy("scout", rand(50, WIDTH - 50), -120, { vx: -side * 45 });
       spawnEnemy("scout", rand(50, WIDTH - 50), -155, { vx: side * 45 });
     }
-  } else if (roll < 0.84) {
+  } else if (formation === "ace") {
     spawnEnemy("ace", side < 0 ? WIDTH + 30 : -30, rand(-80, -24), {
       vx: side < 0 ? -92 : 92,
       vy: 74 + strength * 10
@@ -628,43 +722,38 @@ function spawnWave() {
   }
 }
 
-function spawnBoss() {
-  const zone = combatZone();
-  const bossDeck = [
-    {
-      bossKind: "dreadnought",
-      name: "IRONCLAD ACE",
-      hp: 650 + zone * 150,
-      radius: 64,
-      fireEvery: 0.72
-    },
-    {
-      bossKind: "gunship",
-      name: "CINDER GUNSHIP",
-      hp: 570 + zone * 135,
-      radius: 58,
-      fireEvery: 0.48
-    },
-    {
-      bossKind: "carrier",
-      name: "MULE CARRIER",
-      hp: 760 + zone * 170,
-      radius: 68,
-      fireEvery: 0.86
+function updateWaves(dt) {
+  game.bossTimer -= dt;
+  if (game.bossActive) return;
+  game.spawnTimer -= dt;
+  if (game.bossTimer <= 0) {
+    spawnBoss();
+  } else if (game.bossTimer <= 6) {
+    if (game.approach === "rush") return;
+    game.approach = "rush";
+    game.message = "DRONE RUSH";
+    game.messageTimer = 1.35;
+    // Leave a corridor between the two flights. They pass before the boss arrives.
+    const gap = rand(WIDTH * 0.36, WIDTH * 0.64);
+    for (let i = 0; i < difficulty.rushRows; i++) {
+      for (const side of [-1, 1]) {
+        spawnEnemy("dart", gap + side * (64 + i * 23), -32 - i * 68, { vx: 0, tilt: 0 });
+      }
     }
-  ];
-  const spec = bossDeck[(game.zone - 1) % bossDeck.length];
-  game.bossActive = true;
-  game.message = spec.name;
-  game.messageTimer = 2.6;
-  game.shake = 0.75;
-  game.rumbleTimer = 2.2;
-  enemyBullets.length = 0;
-  spawnEnemy("boss", WIDTH / 2, -120, { vx: 0, vy: 96, entering: true, ...spec });
-  playSound("boss");
+  } else if (game.bossTimer <= 12 && !game.approach) {
+    game.approach = "hauler";
+    spawnHauler();
+    game.spawnTimer = 1.8;
+  } else if (game.spawnTimer <= 0) {
+    spawnWave();
+    const pace = clamp(1.45 - game.distance / 7800, 0.62, 1.45);
+    game.spawnTimer = rand(0.68, 1.52) * pace * difficulty.waveInterval;
+  }
 }
 
 function maybeDrop(enemy) {
+  if (enemy.type === "dart") return;
+  if (enemy.type === "hauler") return dropPickup(enemy, "overdrive");
   const early = 1 - earlyEase();
   const rates = { scout: 0.12 + early * 0.05, ace: 0.2, heavy: 0.28, tank: 0.28 };
   if (enemy.type !== "boss" && !chance(rates[enemy.type] * difficulty.drops)) return;
@@ -689,12 +778,17 @@ function maybeDrop(enemy) {
       break;
     }
   }
+  dropPickup(enemy, kind);
+}
+
+function dropPickup(enemy, kind) {
+  const cell = kind === "overdrive";
   pickups.push({
     kind,
     x: enemy.x,
     y: enemy.y,
-    vx: rand(-24, 24),
-    vy: -34,
+    vx: cell ? 0 : rand(-24, 24),
+    vy: cell ? 54 : -34,
     radius: 16,
     life: 9,
     t: 0
@@ -709,6 +803,12 @@ function firePlayer(dt) {
   const level = clamp(player.weaponLevel + (player.spreadTimer > 0 ? 1 : 0), 1, 5);
   const delay = player.laserTimer > 0 ? 0.085 : 0.128 - level * 0.012;
   player.fireTimer = delay;
+
+  if (player.overdrive > 0) {
+    for (const side of [-1, 1]) {
+      addBullet(player.x + side * 23, player.y - 12, side * 144, -535, 16, 5, "#ffda62", "arc");
+    }
+  }
 
   if (player.laserTimer > 0) {
     addBullet(player.x, player.y - 24, 0, -620, 14 + level * 3, 5, "#7af7ff", "laser");
@@ -754,50 +854,8 @@ function addBullet(x, y, vx, vy, damage, radius, color, type) {
 }
 
 function enemyFire(enemy) {
+  if (enemy.type === "boss") return fireBoss(enemy);
   const zone = combatZone();
-  if (enemy.type === "boss") {
-    const base = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-    const pressure = 0.82 + earlyEase() * 0.18 + zone * 0.04;
-    const pattern = Math.floor(enemy.t * (enemy.bossKind === "gunship" ? 3.2 : 2.1)) % 4;
-
-    if (enemy.bossKind === "carrier" && enemy.volley % 4 === 0) {
-      spawnEnemy("scout", enemy.x - 58, enemy.y + 18, {
-        vx: -45,
-        vy: 92 + zone * 5,
-        fireTimer: 1.6,
-        hp: 12 + zone * 2
-      });
-      spawnEnemy("scout", enemy.x + 58, enemy.y + 18, {
-        vx: 45,
-        vy: 92 + zone * 5,
-        fireTimer: 1.6,
-        hp: 12 + zone * 2
-      });
-    }
-
-    if (enemy.bossKind === "gunship") {
-      const sweep = Math.sin(enemy.t * 2.8) * 0.35;
-      addEnemyBullet(enemy.x - 36, enemy.y + 38, base - 0.18 + sweep, 180 * pressure, 10, "#ff7f4f");
-      addEnemyBullet(enemy.x, enemy.y + 44, base + sweep, 205 * pressure, 9, "#ffd368");
-      addEnemyBullet(enemy.x + 36, enemy.y + 38, base + 0.18 + sweep, 180 * pressure, 10, "#ff7f4f");
-    } else if (pattern === 0) {
-      for (let i = -2; i <= 2; i += 1) {
-        addEnemyBullet(enemy.x + i * 14, enemy.y + 46, base + i * 0.15, 145 * pressure, 11, "#ffce63");
-      }
-    } else if (pattern === 1) {
-      const spokes = enemy.bossKind === "dreadnought" ? 14 : 10;
-      for (let i = 0; i < spokes; i += 1) {
-        addEnemyBullet(enemy.x, enemy.y + 30, i / spokes * TAU + game.time * 0.35, 98 * pressure, 8, "#ee6045");
-      }
-    } else {
-      addEnemyBullet(enemy.x - 48, enemy.y + 34, base - 0.1, 185 * pressure, 13, "#f06442");
-      addEnemyBullet(enemy.x + 48, enemy.y + 34, base + 0.1, 185 * pressure, 13, "#f06442");
-    }
-    enemy.volley += 1;
-    playSound("enemyShot");
-    return;
-  }
-
   const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
   const speedScale = 0.78 + earlyEase() * 0.22 + Math.max(0, zone - 3) * 0.02;
   if (enemy.type === "heavy") {
@@ -830,8 +888,8 @@ function addEnemyBullet(x, y, angle, speed, radius, color) {
 
 // Give the larger sprites room to clear the score and shield bars.
 function canTarget(enemy) {
-  const top = enemy.type === "heavy" || enemy.type === "tank" ? 64 : 0;
-  return !enemy.dead && !enemy.entering && enemy.y >= top && enemy.y <= HEIGHT && enemy.x >= 0 && enemy.x <= WIDTH;
+  const top = enemy.type === "hauler" ? 110 : enemy.type === "heavy" || enemy.type === "tank" ? 64 : 0;
+  return !enemy.dead && !enemy.entering && !enemy.launch && enemy.y >= top && enemy.y <= HEIGHT && enemy.x >= 0 && enemy.x <= WIDTH;
 }
 
 function useBomb() {
@@ -862,7 +920,13 @@ function applyPowerup(kind) {
   game.message = power.code;
   game.messageTimer = 1;
 
-  if (kind === "spread") {
+  if (kind === "overdrive") {
+    player.overdrive = OVERDRIVE_SECONDS;
+    if (game.audio && !game.muted) {
+      chirp(494, 0.06);
+      chirp(988, 0.16);
+    }
+  } else if (kind === "spread") {
     player.weaponLevel = clamp(player.weaponLevel + 1, 1, 5);
     player.spreadTimer = Math.max(player.spreadTimer, 13);
   } else if (kind === "laser") {
@@ -913,9 +977,14 @@ function update(dt) {
   game.time += dt;
   game.distance += dt * 76;
   game.scroll += dt * (126 + game.zone * 8);
-  game.zone = Math.max(1, Math.floor(game.distance / 1350) + 1);
-  game.spawnTimer -= dt;
-  game.bossTimer -= dt;
+  const zone = Math.floor(game.distance / ZONE_LENGTH) + 1;
+  if (zone !== game.zone) {
+    game.zone = zone;
+    if (!game.bossActive && game.bossTimer > 2 && game.messageTimer <= 0) {
+      game.message = DISTRICTS[districtIndex()].name;
+      game.messageTimer = 1.6;
+    }
+  }
   game.rumbleTimer = Math.max(0, game.rumbleTimer - dt);
   game.messageTimer = Math.max(0, game.messageTimer - dt);
   game.comboTimer -= dt;
@@ -926,23 +995,14 @@ function update(dt) {
   player.laserTimer = Math.max(0, player.laserTimer - dt);
   player.magnetTimer = Math.max(0, player.magnetTimer - dt);
   player.scoreTimer = Math.max(0, player.scoreTimer - dt);
+  player.overdrive = Math.max(0, player.overdrive - dt);
   player.afterburner = Math.max(0, player.afterburner - dt * 4);
   player.shieldDelay = Math.max(0, player.shieldDelay - dt);
   if (player.shieldDelay === 0) {
     player.shield = clamp(player.shield + dt * (game.zone <= 1 ? 6.2 : 3.8), 0, player.maxShield);
   }
 
-  if (game.spawnTimer <= 0) {
-    spawnWave();
-    const pace = clamp(1.45 - game.distance / 7800, 0.62, 1.45);
-    game.spawnTimer = rand(0.68, 1.52) * pace * difficulty.waveInterval;
-  }
-
-  if (game.bossTimer <= 0 && !game.bossActive) {
-    spawnBoss();
-    game.bossTimer = 42 + combatZone() * 2;
-  }
-
+  updateWaves(dt);
   updatePlayer(dt);
   firePlayer(dt);
   updateBullets(dt);
@@ -1034,13 +1094,21 @@ function nearestEnemy(x, y, range) {
 function updateEnemies(dt) {
   for (const enemy of enemies) {
     if (enemy.dead) continue;
-    enemy.t += dt;
+    if (!enemy.warning) enemy.t += dt;
     enemy.flash = Math.max(0, enemy.flash - dt * 4);
     enemy.fireTimer -= dt;
 
     if (enemy.type === "scout") {
       enemy.x += (enemy.vx + Math.sin(enemy.t * 4 + enemy.phase) * 48) * dt;
       enemy.y += enemy.vy * dt;
+    } else if (enemy.type === "dart") {
+      if (enemy.launch) {
+        enemy.launch = Math.max(0, enemy.launch - dt);
+        if (!enemy.launch) enemy.vx *= -0.5;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += (enemy.launch ? 32 : enemy.vy) * dt;
+      enemy.tilt = -enemy.vx / 230;
     } else if (enemy.type === "ace") {
       enemy.x += enemy.vx * dt;
       enemy.y += (enemy.vy + Math.sin(enemy.t * 5) * 26) * dt;
@@ -1048,23 +1116,9 @@ function updateEnemies(dt) {
         enemy.vx *= -1;
       }
     } else if (enemy.type === "boss") {
-      enemy.y += enemy.vy * dt;
-      const targetY = enemy.bossKind === "carrier" ? 112 : 92;
-      if (enemy.entering && enemy.y >= targetY) {
-        enemy.y = targetY;
-        enemy.vy = 0;
-        enemy.entering = false;
-      }
-      if (enemy.bossKind === "gunship") {
-        enemy.x = WIDTH / 2 + Math.sin(enemy.t * 1.25) * 106;
-        if (!enemy.entering) enemy.y += Math.sin(enemy.t * 2.2) * 8 * dt;
-      } else if (enemy.bossKind === "carrier") {
-        enemy.x = WIDTH / 2 + Math.sin(enemy.t * 0.62) * 78;
-      } else {
-        enemy.x = WIDTH / 2 + Math.sin(enemy.t * 0.9) * 98;
-      }
+      if (!enemy.warning) moveBoss(enemy, dt);
     } else {
-      enemy.x += (enemy.vx + Math.sin(enemy.t * 2 + enemy.phase) * 18) * dt;
+      if (!enemy.rail) enemy.x += (enemy.vx + Math.sin(enemy.t * 2 + enemy.phase) * 18) * dt;
       enemy.y += enemy.vy * dt;
     }
 
@@ -1099,6 +1153,7 @@ function updatePickups(dt) {
 }
 
 function updateEffects(dt) {
+  for (const arc of arcs) arc.life -= dt;
   for (const item of explosions) item.life -= dt;
   for (const item of particles) {
     item.life -= dt;
@@ -1139,10 +1194,16 @@ function collisions() {
           splashDamage(bullet.x, bullet.y, 70, 26);
           game.shake = Math.max(game.shake, 0.18);
         } else {
-          particles.push(spark(bullet.x, bullet.y, bullet.color, 0.18));
+          for (let i = 0; i < 3; i++) {
+            const chip = spark(bullet.x, bullet.y, bullet.color, 0.18);
+            chip.vx *= 5;
+            particles.push(chip);
+          }
         }
-        if (enemy.hp <= 0) killEnemy(enemy);
-        else playSound("impact");
+        if (enemy.hp <= 0) {
+          killEnemy(enemy);
+          if (player.overdrive > 0) chainStrike(enemy);
+        } else playSound("impact");
         if (bullet.dead) break;
       }
     }
@@ -1186,6 +1247,19 @@ function collisions() {
   }
 }
 
+function chainStrike(from) {
+  for (let hop = 0; hop < 2; hop++) {
+    const target = nearestEnemy(from.x, from.y, 120);
+    if (!target) break;
+    arcs.push({ x: from.x, y: from.y, endX: target.x, endY: target.y, life: 0.18 });
+    target.hp -= 18;
+    target.flash = 0.22;
+    if (target.hp > 0) break;
+    killEnemy(target);
+    from = target;
+  }
+}
+
 function splashDamage(x, y, radius, damage) {
   const rr = radius * radius;
   for (const enemy of enemies) {
@@ -1202,6 +1276,7 @@ function splashDamage(x, y, radius, damage) {
 function killEnemy(enemy) {
   if (enemy.dead) return;
   enemy.dead = true;
+  game.kills += 1;
   addScore(enemy.score, enemy.x, enemy.y);
   maybeDrop(enemy);
   burst(enemy.x, enemy.y, enemy.type === "boss" ? "#ffcf62" : "#e65a3c", enemy.type === "boss" ? 78 : 26, enemy.type === "boss" ? 360 : 220);
@@ -1209,11 +1284,19 @@ function killEnemy(enemy) {
   game.shake = Math.max(game.shake, enemy.type === "boss" ? 1 : 0.28);
   if (enemy.type === "boss") {
     game.bossActive = false;
-    game.bossTimer = Math.max(game.bossTimer, 12);
+    game.bosses += 1;
+    game.approach = null;
+    game.bossTimer = Math.max(game.bossTimer, 15);
     game.message = `${enemy.name || "BOSS"} DOWN`;
     game.messageTimer = 2.2;
     player.bombStock = clamp(player.bombStock + 1, 0, 3);
   } else {
+    if (enemy.type === "hauler") {
+      // Separate before arming so a single rocket, bomb or ram cannot hit them twice.
+      for (const side of [-1, 1]) {
+        spawnEnemy("dart", enemy.x + side * 36, enemy.y, { vx: side * 106, launch: 0.36 });
+      }
+    }
     wrecks.push({
       x: enemy.x,
       y: enemy.y,
@@ -1261,6 +1344,7 @@ function spark(x, y, color, life) {
 }
 
 function cleanup() {
+  removeDead(arcs);
   removeDead(bullets);
   removeDead(enemyBullets);
   removeDead(enemies);
@@ -1311,7 +1395,8 @@ function updateHud() {
   if (player.rocketStock > 0) active.push(`RKT ${player.rocketStock}`);
   if (player.wingmen > 0) active.push(`WNG ${player.wingmen}`);
   if (player.magnetTimer > 0) active.push(`MAG ${Math.ceil(player.magnetTimer)}`);
-  if (player.scoreTimer > 0) active.push("X2");
+  if (player.overdrive > 0) active.push(`×3 · ${Math.ceil(player.overdrive)}s`);
+  else if (player.scoreTimer > 0) active.push("X2");
   if (game.combo > 1.08) active.push(`X${game.combo.toFixed(1)}`);
   const labels = active.join("|");
   if (labels !== lastBadges) {
@@ -1327,7 +1412,11 @@ function draw() {
     ctx.translate(rand(-8, 8) * game.shake, rand(-8, 8) * game.shake);
   }
   drawBackground();
+  drawIndustry();
   drawWrecks();
+  for (const enemy of enemies) {
+    if (enemy.warning) drawBossWarning(enemy);
+  }
   drawPickups();
   drawBullets();
   drawEnemies();
@@ -1493,8 +1582,20 @@ function drawTrenches() {
 
 function drawPlayer() {
   if (game.state === "gameover") return;
+  if (player.overdrive > 0) {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, 45, -TAU / 4, TAU * (player.overdrive / OVERDRIVE_SECONDS - 0.25));
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "#1c100c";
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffda62";
+    ctx.stroke();
+    ctx.restore();
+  }
   const flicker = player.invulnerable > 0 && Math.floor(game.time * 18) % 2 === 0;
-  if (flicker) return;
   ctx.save();
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = "#030303";
@@ -1509,7 +1610,13 @@ function drawPlayer() {
     0.22
   );
 
-  if (!drawAtlasFrame("player", player.x, player.y - 2, 78, 108, { rotate: tilt })) {
+  if (player.overdrive > 0) {
+    const heat = 24 + Math.sin(game.time * 38) * 7;
+    for (const side of [-1, 1]) {
+      drawAtlasFrame("muzzle", player.x + side * 8, player.y + 44, 18, heat * 1.6);
+    }
+  }
+  if (!drawAtlasFrame("player", player.x, player.y - 2, 78, 108, { rotate: tilt, alpha: flicker ? 0.48 : 1 })) {
     ctx.save();
     ctx.translate(Math.round(player.x), Math.round(player.y));
     ctx.rotate(tilt);
@@ -1534,6 +1641,44 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawCell() {
+  ctx.fillStyle = "#20160c";
+  ctx.fillRect(-14, -17, 28, 34);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffbd42";
+  ctx.strokeRect(-14, -17, 28, 34);
+  ctx.fillStyle = "#fff198";
+  ctx.beginPath();
+  ctx.moveTo(-2, -13);
+  ctx.lineTo(-10, 3);
+  ctx.lineTo(-2, 3);
+  ctx.lineTo(-5, 14);
+  ctx.lineTo(10, -3);
+  ctx.lineTo(2, -3);
+  ctx.lineTo(8, -13);
+  ctx.fill();
+}
+
+function drawHauler() {
+  if (!drawAtlasFrame("bossCarrier", 0, 0, 112, 80, { rotate: Math.PI })) {
+    drawSprite("heavy", palettes.heavy, -38, -24, 7);
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 36;
+    ctx.fillStyle = "#1b1511";
+    ctx.fillRect(x - 9, -25, 18, 48);
+    ctx.fillStyle = "#b95c1d";
+    ctx.fillRect(x - 7, -23, 14, 43);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? "#24211e" : "#f1b04c";
+      ctx.fillRect(x - 6 + i * 3, -21, 3, 5);
+    }
+    drawSprite("dart", palettes.dart, x - 15, -15, 2);
+  }
+  drawAtlasFrame("crate", 0, 0, 48, 54);
+  drawCell();
+}
+
 function drawEnemies() {
   for (const enemy of enemies) {
     ctx.save();
@@ -1549,8 +1694,15 @@ function drawEnemies() {
     ctx.translate(Math.round(enemy.x), Math.round(enemy.y));
     if (enemy.type === "boss") {
       drawBoss(enemy);
+    } else if (enemy.type === "hauler") {
+      drawHauler();
+    } else if (enemy.type === "dart") {
+      ctx.rotate(enemy.tilt);
+      drawSprite("dart", palettes.dart, -15, -16, 2);
     } else {
-      ctx.rotate(enemy.tilt + Math.sin(enemy.t * 2) * 0.03);
+      const bank = enemy.type === "ace" ? -Math.sign(enemy.vx) * 0.56 : enemy.tilt;
+      ctx.save();
+      ctx.rotate(bank + Math.sin(enemy.t * 2) * 0.03);
       const sizes = {
         scout: [48, 66],
         heavy: [78, 90],
@@ -1558,29 +1710,31 @@ function drawEnemies() {
         tank: [58, 74]
       };
       const [assetWidth, assetHeight] = sizes[enemy.type] || [48, 64];
-      if (!drawAtlasFrame(enemy.type, 0, 0, assetWidth, assetHeight)) {
+      if (!drawAtlasFrame(enemy.type, 0, 0, assetWidth, assetHeight, { rotate: Math.PI })) {
         const scale = enemy.type === "heavy" ? 5 : enemy.type === "tank" ? 5 : 4;
         const sprite = sprites[enemy.sprite];
         const w = sprite[0].length * scale;
         const h = sprite.length * scale;
         drawSprite(enemy.sprite, palettes[enemy.palette], -w / 2, -h / 2, scale);
       }
+      ctx.restore();
     }
 
     if (enemy.flash > 0) {
-      ctx.globalAlpha = enemy.flash * 3;
-      ctx.fillStyle = "#fff3be";
-      ctx.fillRect(-enemy.radius, -enemy.radius, enemy.radius * 2, enemy.radius * 2);
+      const size = enemy.radius * 2;
+      drawAtlasFrame("muzzle", 0, 0, size, size, { alpha: enemy.flash * 3 });
     }
 
     if (enemy.entering) {
       drawAtlasFrame("shieldOrb", 0, 0, 212, 176, { alpha: 0.52 });
-    } else if (enemy.type === "boss" || enemy.hp < enemy.maxHp) {
-      const width = enemy.type === "boss" ? 112 : enemy.radius * 2;
-      const barY = enemy.type === "boss" ? enemy.radius + 12 : -enemy.radius - 16;
+    } else if (enemy.type === "boss") {
+      drawBossArmor(enemy);
+    } else if (enemy.hp < enemy.maxHp) {
+      const width = enemy.radius * 2;
+      const barY = -enemy.radius - 16;
       ctx.fillStyle = "#101010";
       ctx.fillRect(-width / 2, barY, width, 5);
-      ctx.fillStyle = enemy.type === "boss" ? "#e45237" : "#f1b84c";
+      ctx.fillStyle = "#f1b84c";
       ctx.fillRect(-width / 2, barY, width * clamp(enemy.hp / enemy.maxHp, 0, 1), 5);
     }
     ctx.restore();
@@ -1598,7 +1752,7 @@ function drawBoss(enemy) {
     carrier: [186, 152],
     dreadnought: [174, 138]
   }[enemy.bossKind] || [174, 138];
-  if (drawAtlasFrame(frame, 0, 0, size[0], size[1])) return;
+  if (drawAtlasFrame(frame, 0, 0, size[0], size[1], { rotate: Math.PI })) return;
 
   const heat = 8 + Math.sin(game.time * 24) * 4;
   if (enemy.bossKind === "gunship") {
@@ -1676,14 +1830,21 @@ function drawBullets() {
     ctx.save();
     ctx.translate(Math.round(bullet.x), Math.round(bullet.y));
     ctx.fillStyle = bullet.color;
-    if (bullet.type === "laser") {
+    ctx.rotate(Math.atan2(bullet.vx, -bullet.vy));
+    if (bullet.type === "arc") {
+      ctx.fillStyle = "#ffb92248";
+      ctx.fillRect(-5, -12, 10, 44);
+      ctx.fillStyle = bullet.color;
+      ctx.fillRect(-3, -14, 6, 30);
+      ctx.fillStyle = "#fffbe1";
+      ctx.fillRect(-2, -14, 4, 22);
+    } else if (bullet.type === "laser") {
       if (!drawAtlasFrame("playerBullet", 0, -4, 18, 42)) {
         ctx.fillRect(-2, -18, 4, 26);
         ctx.fillStyle = "#efffff";
         ctx.fillRect(-1, -18, 2, 20);
       }
     } else if (bullet.type === "rocket") {
-      ctx.rotate(Math.atan2(bullet.vy, bullet.vx) + Math.PI / 2);
       if (!drawAtlasFrame("rocket", 0, 0, 20, 48)) {
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = "#ffb45e";
@@ -1712,6 +1873,7 @@ function drawBullets() {
   for (const bullet of enemyBullets) {
     ctx.save();
     ctx.translate(Math.round(bullet.x), Math.round(bullet.y));
+    ctx.rotate(Math.atan2(bullet.vx, -bullet.vy));
     if (!drawAtlasFrame("enemyBullet", 0, 0, 13, 27)) {
       ctx.globalAlpha = 0.35;
       ctx.fillStyle = bullet.color;
@@ -1759,7 +1921,9 @@ function drawPickups() {
     ctx.globalAlpha = pickup.life < 2 ? 0.45 + Math.sin(game.time * 20) * 0.35 : 1;
     ctx.fillStyle = "rgba(255, 236, 160, 0.16)";
     ctx.fillRect(-22, -22, 44, 44);
-    if (!drawAtlasFrame(frame, 0, 0, size[0], size[1])) {
+    if (pickup.kind === "overdrive") {
+      drawCell();
+    } else if (!drawAtlasFrame(frame, 0, 0, size[0], size[1])) {
       drawSprite("power", palettes[power.palette], -18, -18, 6);
     }
     ctx.strokeStyle = power.color;
@@ -1809,6 +1973,25 @@ function drawEffects() {
       ctx.fillStyle = "#fff0a6";
       ctx.fillRect(item.x - radius * 0.38, item.y - radius * 0.32, radius * 0.76, radius * 0.64);
     }
+    ctx.restore();
+  }
+
+  for (const arc of arcs) {
+    ctx.save();
+    ctx.globalAlpha = arc.life / 0.18;
+    ctx.beginPath();
+    ctx.moveTo(arc.x, arc.y);
+    for (let i = 1; i < 8; i++) {
+      const bend = Math.sin(i * 4 + arc.life * 60) * 7;
+      ctx.lineTo(arc.x + (arc.endX - arc.x) * i / 8 + bend, arc.y + (arc.endY - arc.y) * i / 8 - bend);
+    }
+    ctx.lineTo(arc.endX, arc.endY);
+    ctx.strokeStyle = "#ffb22b";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = "#fff9dc";
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
   }
 
